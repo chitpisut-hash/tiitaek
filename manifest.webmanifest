@@ -1,0 +1,31 @@
+{
+  "name": "ตี้แตก · เกมปาร์ตี้แก๊งเพื่อน",
+  "short_name": "ตี้แตก",
+  "description": "เกมปาร์ตี้มือถือเครื่องเดียว ใบ้คำ ทายเพลง คำต้องห้าม หาสปาย",
+  "lang": "th",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#FFF4E6",
+  "theme_color": "#F28C28",
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
