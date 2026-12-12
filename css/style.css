@@ -338,6 +338,19 @@ input:focus, textarea:focus { outline: none; border-color: var(--tea); }
 .tz-sub { font-size: calc(var(--fs) * .2); min-height: 1.2em; opacity: .95; }
 .tz.leader .tz-name::before, .tz.win .tz-name::before { content: '👑 '; }
 .tz.lose { filter: saturate(.3) brightness(.7); }
+.ripple {
+  position: absolute; width: calc(var(--fs) * 1.7); height: calc(var(--fs) * 1.7); border-radius: 50%; pointer-events: none;
+  border: 3px solid rgba(255, 255, 255, .85);
+  background: radial-gradient(circle, rgba(255, 255, 255, .35), rgba(255, 255, 255, 0) 70%);
+  transform: translate(-50%, -50%) scale(.1); animation: ripple .65s ease-out forwards;
+}
+/* วงในตามหลังนิดหน่อย ให้ดูเป็นน้ำกระเพื่อมสองชั้น (จบก่อนวงนอก — วงนอกจบแล้วถึงลบ element) */
+.ripple::after {
+  content: ''; position: absolute; inset: 20%; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .7);
+  animation: ripple-in .45s ease-out .15s both;
+}
+@keyframes ripple { to { transform: translate(-50%, -50%) scale(1); opacity: 0; } }
+@keyframes ripple-in { from { transform: scale(.2); opacity: 1; } to { transform: scale(1.4); opacity: 0; } }
 .tap-hub { position: absolute; left: 50%; top: 50%; z-index: 2; transform: translate(-50%, -50%); pointer-events: none; }
 .tap-hub.done { pointer-events: auto; }
 .hub-disc {
@@ -357,19 +370,26 @@ input:focus, textarea:focus { outline: none; border-color: var(--tea); }
 .hub-actions .icon-btn { width: min(44px, calc(var(--disc, 220px) * .2)); height: min(44px, calc(var(--disc, 220px) * .2)); font-size: min(1.3rem, calc(var(--disc, 220px) * .09)); }
 
 /* ---------- king ---------- */
+.king-reveal { margin: 4px 0 16px; }
+.king-reveal small { font-size: .85rem; font-weight: 400; opacity: .9; }
 .king-banner {
-  margin: 4px auto 16px; padding: 12px 18px; border-radius: 20px; visibility: hidden;
+  margin: 4px auto 16px; padding: 12px 18px; border-radius: 20px; display: none;
   background: linear-gradient(135deg, #F7C948, #D4A017); color: var(--ink); box-shadow: 0 5px 0 #A67C00;
 }
-.king-banner.show { visibility: visible; animation: pop .35s ease-out; }
+.king-banner.show { display: block; animation: pop .35s ease-out; }
 .king-banner small, .king-banner span { display: block; font-weight: 600; }
-.king-banner b { display: block; font-size: 2.2rem; line-height: 1.2; }
+.king-banner b { display: block; font-size: 2.2rem; line-height: 1.2; overflow-wrap: anywhere; }
 .kgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 12px; }
-.kcard { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 0; perspective: 800px; }
-.kc-inner { position: relative; width: 100%; aspect-ratio: 5 / 7; transition: transform .5s; transform-style: preserve-3d; }
-.kcard.open .kc-inner { transform: rotateY(180deg); }
+.kcard { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 0; }
+/* พลิกไพ่แบบ 2D: บีบแนวนอนจนแบน สลับหน้าตอนกลาง แล้วขยายกลับ
+ * ไม่ใช้ rotateY + backface-visibility เพราะ Safari/iOS โชว์หน้าไพ่ทะลุ (กลับด้าน) ตอนการ์ดอยู่ใน <button> */
+.kc-inner { position: relative; width: 100%; aspect-ratio: 5 / 7; }
+.kcard.open .kc-inner { animation: kflip .45s ease-in-out; }
+@keyframes kflip { 50% { transform: scaleX(0); } }
+.kcard.open .kc-back { visibility: hidden; transition: visibility 0s .225s; }
+.kcard.open .kc-front { visibility: visible; transition: visibility 0s .225s; }
 .kc-face {
-  position: absolute; inset: 0; border-radius: 12px; -webkit-backface-visibility: hidden; backface-visibility: hidden;
+  position: absolute; inset: 0; border-radius: 12px;
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   box-shadow: 0 4px 0 rgba(59, 35, 20, .18);
 }
@@ -377,7 +397,7 @@ input:focus, textarea:focus { outline: none; border-color: var(--tea); }
   border: 4px solid #fff; color: #fff; font-size: 2rem; font-weight: 800;
   background: repeating-linear-gradient(45deg, #A61E4D 0 8px, #8A1740 8px 16px);
 }
-.kc-front { transform: rotateY(180deg); background: #fff; color: var(--ink); border: 2px solid var(--cream); }
+.kc-front { visibility: hidden; background: #fff; color: var(--ink); border: 2px solid var(--cream); }
 .kc-front.red { color: var(--bad); }
 .kc-front b { font-size: 2.2rem; font-weight: 800; line-height: 1; }
 .kc-front i { position: absolute; top: 6px; left: 8px; font-style: normal; font-size: .8rem; font-weight: 600; }
@@ -386,7 +406,7 @@ input:focus, textarea:focus { outline: none; border-color: var(--tea); }
   background: linear-gradient(160deg, #FFF6D5, #F7C948); border-color: #D4A017;
   box-shadow: 0 0 0 3px #F7C948, 0 6px 16px rgba(212, 160, 23, .5);
 }
-.kc-who { font-size: .85rem; font-weight: 600; color: var(--muted); }
+.kc-who { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .85rem; font-weight: 600; color: var(--muted); }
 .kcard.king.open .kc-who { color: #A67C00; }
 
 /* ---------- my decks ---------- */
