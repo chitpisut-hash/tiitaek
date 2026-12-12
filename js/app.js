@@ -137,11 +137,11 @@
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && Wake.want) Wake.on();
   });
-  const enterFullscreen = async () => {
+  const enterFullscreen = async (orient = 'landscape') => {
     try {
       const el = document.documentElement;
       if (!document.fullscreenElement && el.requestFullscreen) await el.requestFullscreen({ navigationUI: 'hide' });
-      if (screen.orientation && screen.orientation.lock) await screen.orientation.lock('landscape');
+      if (screen.orientation && screen.orientation.lock) await screen.orientation.lock(orient);
     } catch { /* iOS / desktop ไม่รองรับ ไม่เป็นไร */ }
   };
   const exitFullscreen = () => {
@@ -270,6 +270,10 @@
             <span class="mode-emoji">🎲</span>
             <span><b>เศรษฐีวงเหล้า</b><small>ทอยเต๋าเดินกระดาน ตกช่องไหนโดนช่องนั้น · มีกระดานสำเร็จรูปและกำหนดเอง</small></span>
           </button>
+          <button class="mode" style="--c:#E8467C" data-mode="tap">
+            <span class="mode-emoji">👆</span>
+            <span><b>แข่งกดรัว</b><small>วางมือถือกลางวง ได้คนละสี กดรัวให้ไวที่สุด สีที่ชนะขึ้นกลางจอ</small></span>
+          </button>
           <button class="mode" style="--c:#14A3A3" data-mode="spy">
             <span class="mode-emoji">🕵️</span>
             <span><b>หาสปาย</b><small>ทุกคนรู้คำลับ ยกเว้นสปาย ถามกันไปมาแล้วจับให้ได้</small></span>
@@ -287,6 +291,7 @@
         else if (m === 'taboo' || m === 'emelody' || m === 'oneword') renderTeamSetup(m);
         else if (m === 'wheel') renderWheel();
         else if (m === 'drink') renderDrinkSetup();
+        else if (m === 'tap') renderTapSetup();
         else renderSpySetup();
       }));
       $('[data-go="decks"]').addEventListener('click', renderDecks);
@@ -1303,6 +1308,223 @@
       Wake.on();
       window.addEventListener('resize', layout);
       return () => { timers.forEach(clearTimeout); Wake.off(); window.removeEventListener('resize', layout); };
+    });
+  }
+
+  /* =====================================================================
+   * แข่งกดรัว — วางมือถือกลางวง แบ่งจอเป็นโซนสีละคน กดโซนตัวเองให้ได้มากที่สุดในเวลาที่กำหนด
+   * ตัดสิน: กดได้มากครั้งสุด (ความถี่) ชนะ · เท่ากัน → คนที่กดถึงจำนวนนั้นก่อน (ความเร็ว) ชนะ
+   * ใช้ pointerdown ไม่ใช่ click: นับหลายนิ้วพร้อมกันได้ และไม่มีดีเลย์ของ click บนมือถือ
+   * ข้อความในแต่ละโซนหมุนหันเข้าหาขอบจอฝั่งที่คนนั้นนั่ง
+   * ===================================================================== */
+  const TAP_COLORS = [
+    { name: 'แดง', c: '#FF5A5F' }, { name: 'น้ำเงิน', c: '#3D7DD8' }, { name: 'เขียว', c: '#2BB673' },
+    { name: 'เหลือง', c: '#E0A100' }, { name: 'ม่วง', c: '#8E5CD9' }, { name: 'ชมพู', c: '#E8467C' },
+  ];
+  const TAP_TIMES = [5, 10, 15, 20, 30];
+  const loadedTap = store.get('tapCfg', {}) || {};
+  const tapCfg = {
+    players: Number.isInteger(loadedTap.players) && loadedTap.players >= 2 && loadedTap.players <= TAP_COLORS.length ? loadedTap.players : 2,
+    seconds: TAP_TIMES.includes(loadedTap.seconds) ? loadedTap.seconds : 10,
+  };
+  const lastTap = (p) => (p.taps.length ? p.taps[p.taps.length - 1] : Infinity);
+  const tapRank = (players) => players.slice().sort((a, b) => b.taps.length - a.taps.length || lastTap(a) - lastTap(b));
+  /** จำนวนครั้งที่กดได้มากสุดในช่วง 1 วินาทีใดก็ได้ */
+  const bestBurst = (t) => {
+    let best = 0;
+    for (let i = 0, j = 0; i < t.length; i++) {
+      while (t[i] - t[j] >= 1000) j++;
+      best = Math.max(best, i - j + 1);
+    }
+    return best;
+  };
+
+  function renderTapSetup() {
+    enterApp();
+    const save = () => store.set('tapCfg', tapCfg);
+    show(`
+      ${topbar('👆 แข่งกดรัว')}
+      <section class="page">
+        <ol class="howto">
+          <li>วางมือถือไว้กลางวง จอจะแบ่งเป็น <b>โซนสีละคน</b> ตามจำนวนผู้เล่น</li>
+          <li>นับ 3-2-1 พอขึ้น <b>“ไป!”</b> กดโซนสีตัวเองรัว ๆ จนหมดเวลา · กดก่อนสัญญาณไม่นับ</li>
+          <li>กดได้ <b>มากครั้งที่สุด</b> ชนะ · ถ้าเท่ากัน คนที่ <b>กดถึงจำนวนนั้นก่อน</b> ชนะ · สีที่ชนะจะขึ้นกลางจอ</li>
+        </ol>
+        <div class="stepper">
+          <span>ผู้เล่น</span>
+          <button class="icon-btn" data-d="-1" aria-label="ลดผู้เล่น">−</button>
+          <b>${tapCfg.players}</b>
+          <button class="icon-btn" data-d="1" aria-label="เพิ่มผู้เล่น">＋</button>
+        </div>
+        <div class="tap-colors">${TAP_COLORS.slice(0, tapCfg.players).map((p) => `<span class="pchip on" style="--c:${p.c}">สี${p.name}</span>`).join('')}</div>
+        <p class="lead">เวลาต่อรอบ</p>
+        <div class="seg" id="timeSeg">
+          ${TAP_TIMES.map((s) => `<button data-s="${s}" class="${s === tapCfg.seconds ? 'on' : ''}">${s} วิ</button>`).join('')}
+        </div>
+        <button class="btn big primary" id="go">เริ่มแข่ง!</button>
+      </section>`, () => {
+      bindHome();
+      $$('[data-d]').forEach((b) => b.addEventListener('click', () => {
+        tapCfg.players = Math.min(TAP_COLORS.length, Math.max(2, tapCfg.players + Number(b.dataset.d)));
+        save();
+        renderTapSetup();
+      }));
+      $$('#timeSeg button').forEach((b) => b.addEventListener('click', () => {
+        tapCfg.seconds = Number(b.dataset.s);
+        save();
+        $$('#timeSeg button').forEach((x) => x.classList.toggle('on', x === b));
+      }));
+      $('#go').addEventListener('click', () => {
+        Sound.unlock();
+        enterFullscreen('natural'); // วางราบบนโต๊ะแล้วจอชอบหมุนเอง ล็อกไว้ (Android)
+        playTap(tapCfg.players, tapCfg.seconds);
+      });
+    });
+  }
+
+  function playTap(n, seconds) {
+    enterApp();
+    const players = TAP_COLORS.slice(0, n).map((p) => ({ ...p, taps: [] }));
+    let live = false, endAt = 0, stopTimer = () => {};
+    const timers = [];
+    const later = (fn, ms) => { timers.push(setTimeout(fn, ms)); };
+    show(`
+      <section class="tap" id="tap">
+        ${players.map((p, i) => `
+          <div class="tz" data-z="${i}" style="--c:${p.c}">
+            <div class="tz-in">
+              <div class="tz-name">สี${p.name}</div>
+              <div class="tz-count">0</div>
+              <div class="tz-sub">รอสัญญาณ…</div>
+            </div>
+          </div>`).join('')}
+        <div class="tap-hub" id="hub">
+          <div class="hub-disc" id="disc"><small id="hubTop"></small><b id="hubBig">3</b><small id="hubSmall">เตรียมนิ้ว!</small></div>
+          <div class="hub-actions hidden" id="hubAct">
+            <button class="btn primary" id="again">อีกรอบ</button>
+            <button class="btn" id="setup">ตั้งค่า</button>
+            <button class="btn" data-home>หน้าแรก</button>
+          </div>
+        </div>
+      </section>`, () => {
+      bindHome();
+      const root = $('#tap'), zones = $$('.tz', root);
+      const countEls = zones.map((z) => $('.tz-count', z)), subEls = zones.map((z) => $('.tz-sub', z));
+      const hub = $('#hub'), disc = $('#disc'), hubTop = $('#hubTop'), hubBig = $('#hubBig'), hubSmall = $('#hubSmall');
+
+      // แนวตั้ง: 2 คน = บน/ล่าง · 3+ คน = 2 คอลัมน์ · แนวนอน: 2 คน = ซ้าย/ขวา · 3+ คน = 2 แถว
+      // คนสุดท้าย (จำนวนคี่) กินช่องที่เหลือของแถวล่าง
+      const layout = () => {
+        const W = root.clientWidth, H = root.clientHeight, land = W > H;
+        const cols = n === 2 ? (land ? 2 : 1) : (land ? Math.ceil(n / 2) : 2);
+        const rows = Math.ceil(n / cols);
+        const zw = W / cols, zh = H / rows;
+        root.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+        root.style.gridTemplateRows = `repeat(${rows}, 1fr)`;
+        root.style.setProperty('--fs', `${Math.min(140, Math.min(zw, zh) * 0.3)}px`);
+        root.classList.toggle('many', n >= 5 || (land && n >= 3)); // โซนเตี้ย/แคบ → วงกลมผู้ชนะเล็กลง
+        zones.forEach((z, i) => {
+          const r = Math.floor(i / cols), c = i % cols;
+          z.style.gridColumn = i === n - 1 ? `${c + 1} / -1` : '';
+          let rot = 0;
+          if (rows === 1 || (rows % 2 && r === (rows - 1) / 2)) rot = c === 0 ? 90 : -90; // นั่งข้างซ้าย/ขวาของเครื่อง
+          else if (r < rows / 2) rot = 180; // ครึ่งบน = นั่งฝั่งตรงข้าม
+          z.style.setProperty('--rot', `${rot}deg`);
+          // ดันข้อความไปทางขอบฝั่งคนกด ไม่ให้วงกลมกลางจอบังตอนประกาศผล
+          z.style.setProperty('--push', `${(rot % 180 ? zw : zh) * 0.18}px`);
+        });
+      };
+
+      const markLeader = () => {
+        const top = tapRank(players)[0];
+        zones.forEach((z, i) => z.classList.toggle('leader', players[i] === top && top.taps.length > 0));
+      };
+      zones.forEach((z, i) => z.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        const now = performance.now();
+        if (!live) {
+          if (!endAt) subEls[i].textContent = 'ใจเย็น! รอ “ไป!”';
+          return;
+        }
+        if (now > endAt) return; // timer เช็คทุก 100ms ห้ามนับครั้งที่เลยเวลาจริง
+        const p = players[i];
+        p.taps.push(now);
+        countEls[i].textContent = p.taps.length;
+        if (countEls[i].animate) countEls[i].animate([{ transform: 'scale(1.18)' }, { transform: 'scale(1)' }], { duration: 110 });
+        markLeader();
+      }));
+      // กัน iOS ซูม/เลื่อนจอ/เมนูกดค้าง ระหว่างกดรัว (ยกเว้นปุ่มตอนจบเกม)
+      const noTouch = (e) => { if (!e.target.closest('button')) e.preventDefault(); };
+      root.addEventListener('touchstart', noTouch, { passive: false });
+      root.addEventListener('contextmenu', (e) => e.preventDefault());
+
+      const reveal = () => {
+        const ranked = tapRank(players);
+        const w = ranked[0];
+        const nobody = w.taps.length === 0;
+        zones.forEach((z, i) => {
+          const p = players[i];
+          z.classList.remove('leader');
+          z.classList.add(p === w && !nobody ? 'win' : 'lose');
+          if (!nobody) subEls[i].innerHTML = `อันดับ ${ranked.indexOf(p) + 1}<br>${(p.taps.length / seconds).toFixed(1)} ครั้ง/วิ · เร็วสุด ${bestBurst(p.taps)}/วิ`;
+        });
+        if (nobody) {
+          hubTop.textContent = '';
+          hubBig.textContent = '😴';
+          hubSmall.textContent = 'ไม่มีใครกดเลย';
+        } else {
+          const tie = ranked[1] && ranked[1].taps.length === w.taps.length;
+          disc.style.background = w.c;
+          hubTop.textContent = '🏆 ผู้ชนะ';
+          hubBig.textContent = `สี${w.name}`;
+          hubSmall.textContent = tie ? `${w.taps.length} ครั้ง เท่ากัน แต่กดถึงก่อน!` : `${w.taps.length} ครั้ง`;
+        }
+        hub.classList.add('done');
+        Sound.correct();
+        buzz([60, 60, 120]);
+        // นิ้วยังรัวอยู่ตอนจบ — หน่วงปุ่มไว้ก่อน กันกด "อีกรอบ" โดยไม่ตั้งใจ
+        later(() => $('#hubAct').classList.remove('hidden'), 1200);
+      };
+      const finish = () => {
+        live = false;
+        Sound.end();
+        buzz(300);
+        hubTop.textContent = '';
+        hubBig.textContent = '⏱';
+        hubSmall.textContent = 'หมดเวลา!';
+        later(reveal, 900);
+      };
+
+      // นับถอยหลัง 3-2-1 แล้วเริ่ม
+      let k = 3;
+      Sound.tick();
+      const countdown = () => {
+        if (--k > 0) { hubBig.textContent = k; Sound.tick(); later(countdown, 1000); return; }
+        live = true;
+        endAt = performance.now() + seconds * 1000;
+        subEls.forEach((s) => { s.textContent = ''; });
+        Sound.go();
+        buzz(120);
+        stopTimer = countdownTimer(seconds, (left) => {
+          hubBig.textContent = left;
+          hubSmall.textContent = left === seconds ? 'ไป! กดเลย!' : 'วินาที';
+          if (left <= 3 && left > 0 && left < seconds) Sound.warn();
+        }, finish);
+      };
+      later(countdown, 1000);
+
+      $('#again').addEventListener('click', () => playTap(n, seconds));
+      $('#setup').addEventListener('click', () => { exitFullscreen(); renderTapSetup(); });
+      layout();
+      Wake.on();
+      window.addEventListener('resize', layout);
+      return () => {
+        live = false;
+        stopTimer();
+        timers.forEach(clearTimeout);
+        Wake.off();
+        window.removeEventListener('resize', layout);
+      };
     });
   }
 

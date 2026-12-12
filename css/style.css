@@ -320,6 +320,42 @@ input:focus, textarea:focus { outline: none; border-color: var(--tea); }
 .sq-text { margin: 6px 0; font-size: 1.6rem; font-weight: 800; line-height: 1.3; }
 .sq-bonus { margin-top: 8px; padding: 8px 12px; border-radius: 12px; background: #FFF3BF; font-weight: 600; }
 
+/* ---------- tap race ---------- */
+.tap-colors { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 12px; }
+.tap {
+  position: fixed; inset: 0; display: grid; gap: 4px; overflow: hidden;
+  background: var(--ink); touch-action: none; --fs: 80px;
+}
+.tz { position: relative; overflow: hidden; background: var(--c); color: #fff; touch-action: none; transition: filter .4s; }
+.tz-in {
+  /* translateY ทำในกรอบที่หมุนแล้ว: +y = หันเข้าหาขอบฝั่งคนกดเสมอ */
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) rotate(var(--rot, 0deg)) translateY(var(--push, 0px));
+  text-align: center; white-space: nowrap; line-height: 1.1; pointer-events: none;
+}
+.tz-name { font-weight: 600; font-size: calc(var(--fs) * .3); opacity: .95; }
+.tz-count { font-weight: 800; font-size: var(--fs); font-variant-numeric: tabular-nums; text-shadow: 0 4px 0 rgba(0, 0, 0, .18); }
+.tz-sub { font-size: calc(var(--fs) * .2); min-height: 1.2em; opacity: .95; }
+.tz.leader .tz-name::before, .tz.win .tz-name::before { content: '👑 '; }
+.tz.lose { filter: saturate(.3) brightness(.7); }
+.tap-hub { position: absolute; left: 50%; top: 50%; z-index: 2; transform: translate(-50%, -50%); pointer-events: none; }
+.tap-hub.done { pointer-events: auto; }
+.hub-disc {
+  width: min(30vmin, 160px); aspect-ratio: 1; border-radius: 50%;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+  background: var(--ink); color: #fff; border: 5px solid #fff; box-shadow: 0 8px 24px rgba(0, 0, 0, .35);
+  transition: width .35s, background .35s;
+}
+.hub-disc b { font-size: min(11vmin, 60px); font-weight: 800; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.hub-disc small { font-size: min(3.4vmin, 17px); padding: 0 10%; line-height: 1.25; }
+.tap-hub.done .hub-disc { width: min(64vmin, 300px); animation: pop .35s ease-out; }
+.tap-hub.done .hub-disc b { font-size: min(13vmin, 64px); }
+.tap-hub.done .hub-disc small { font-size: min(4.2vmin, 20px); }
+/* 5–6 คน หรือแนวนอน 3+ คน โซนแคบ/เตี้ย วงกลมใหญ่จะบังผลของคนใกล้กลางจอ */
+.tap.many .tap-hub.done .hub-disc { width: min(44vmin, 210px); }
+.tap.many .tap-hub.done .hub-disc b { font-size: min(8.5vmin, 42px); }
+.tap.many .tap-hub.done .hub-disc small { font-size: min(3.2vmin, 15px); }
+.hub-actions { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); margin-top: 12px; display: flex; gap: 8px; white-space: nowrap; }
+
 /* ---------- my decks ---------- */
 .deck-form { display: grid; gap: 10px; margin: 12px 0 18px; }
 .deck-form textarea { resize: vertical; min-height: 160px; }
