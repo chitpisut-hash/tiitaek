@@ -106,6 +106,7 @@ input:focus, textarea:focus { outline: none; border-color: var(--tea); }
 @keyframes bob { 50% { transform: translateY(-6px) rotate(-4deg); } }
 .hero h1 { font-size: 3rem; margin: 8px 0 0; font-weight: 800; letter-spacing: .5px; }
 .hero p { margin: 0; color: var(--muted); }
+.hero .brand { margin: -2px 0 6px; font-weight: 600; font-size: 1.05rem; letter-spacing: 3px; color: var(--tea-dark); }
 .modes { display: grid; gap: 14px; }
 .mode {
   display: flex; align-items: center; gap: 14px; text-align: left;
@@ -347,14 +348,46 @@ input:focus, textarea:focus { outline: none; border-color: var(--tea); }
 }
 .hub-disc b { font-size: min(11vmin, 60px); font-weight: 800; line-height: 1.05; font-variant-numeric: tabular-nums; }
 .hub-disc small { font-size: min(3.4vmin, 17px); padding: 0 10%; line-height: 1.25; }
-.tap-hub.done .hub-disc { width: min(64vmin, 300px); animation: pop .35s ease-out; }
-.tap-hub.done .hub-disc b { font-size: min(13vmin, 64px); }
-.tap-hub.done .hub-disc small { font-size: min(4.2vmin, 20px); }
-/* 5–6 คน หรือแนวนอน 3+ คน โซนแคบ/เตี้ย วงกลมใหญ่จะบังผลของคนใกล้กลางจอ */
-.tap.many .tap-hub.done .hub-disc { width: min(44vmin, 210px); }
-.tap.many .tap-hub.done .hub-disc b { font-size: min(8.5vmin, 42px); }
-.tap.many .tap-hub.done .hub-disc small { font-size: min(3.2vmin, 15px); }
-.hub-actions { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); margin-top: 12px; display: flex; gap: 8px; white-space: nowrap; }
+/* --disc คำนวณใน layout() จากระยะว่างจริงระหว่างกลางจอกับข้อความของแต่ละโซน */
+.tap-hub.done .hub-disc { width: var(--disc, 220px); animation: pop .35s ease-out; }
+.tap-hub.done .hub-disc b { font-size: calc(var(--disc, 220px) * .2); }
+.tap-hub.done .hub-disc small { font-size: calc(var(--disc, 220px) * .068); }
+/* ปุ่มอยู่ในวงกลม ไม่ล้นไปทับผลของโซนล่าง */
+.hub-actions { display: flex; gap: 6px; margin-top: 6px; }
+.hub-actions .icon-btn { width: min(44px, calc(var(--disc, 220px) * .2)); height: min(44px, calc(var(--disc, 220px) * .2)); font-size: min(1.3rem, calc(var(--disc, 220px) * .09)); }
+
+/* ---------- king ---------- */
+.king-banner {
+  margin: 4px auto 16px; padding: 12px 18px; border-radius: 20px; visibility: hidden;
+  background: linear-gradient(135deg, #F7C948, #D4A017); color: var(--ink); box-shadow: 0 5px 0 #A67C00;
+}
+.king-banner.show { visibility: visible; animation: pop .35s ease-out; }
+.king-banner small, .king-banner span { display: block; font-weight: 600; }
+.king-banner b { display: block; font-size: 2.2rem; line-height: 1.2; }
+.kgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 12px; }
+.kcard { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 0; perspective: 800px; }
+.kc-inner { position: relative; width: 100%; aspect-ratio: 5 / 7; transition: transform .5s; transform-style: preserve-3d; }
+.kcard.open .kc-inner { transform: rotateY(180deg); }
+.kc-face {
+  position: absolute; inset: 0; border-radius: 12px; -webkit-backface-visibility: hidden; backface-visibility: hidden;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  box-shadow: 0 4px 0 rgba(59, 35, 20, .18);
+}
+.kc-back {
+  border: 4px solid #fff; color: #fff; font-size: 2rem; font-weight: 800;
+  background: repeating-linear-gradient(45deg, #A61E4D 0 8px, #8A1740 8px 16px);
+}
+.kc-front { transform: rotateY(180deg); background: #fff; color: var(--ink); border: 2px solid var(--cream); }
+.kc-front.red { color: var(--bad); }
+.kc-front b { font-size: 2.2rem; font-weight: 800; line-height: 1; }
+.kc-front i { position: absolute; top: 6px; left: 8px; font-style: normal; font-size: .8rem; font-weight: 600; }
+.kc-suit { font-size: 1.5rem; }
+.kcard.king .kc-front {
+  background: linear-gradient(160deg, #FFF6D5, #F7C948); border-color: #D4A017;
+  box-shadow: 0 0 0 3px #F7C948, 0 6px 16px rgba(212, 160, 23, .5);
+}
+.kc-who { font-size: .85rem; font-weight: 600; color: var(--muted); }
+.kcard.king.open .kc-who { color: #A67C00; }
 
 /* ---------- my decks ---------- */
 .deck-form { display: grid; gap: 10px; margin: 12px 0 18px; }

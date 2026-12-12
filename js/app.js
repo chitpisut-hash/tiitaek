@@ -239,6 +239,7 @@
         <div class="hero">
           <img class="logo" src="icons/icon.svg" alt="" width="96" height="96">
           <h1>ตี้แตก</h1>
+          <div class="brand">Phigusz</div>
           <p>เกมปาร์ตี้มือถือเครื่องเดียว เล่นกันทั้งแก๊ง</p>
         </div>
         <div class="modes">
@@ -270,6 +271,10 @@
             <span class="mode-emoji">🎲</span>
             <span><b>เศรษฐีวงเหล้า</b><small>ทอยเต๋าเดินกระดาน ตกช่องไหนโดนช่องนั้น · มีกระดานสำเร็จรูปและกำหนดเอง</small></span>
           </button>
+          <button class="mode" style="--c:#B7791F" data-mode="king">
+            <span class="mode-emoji">👑</span>
+            <span><b>King</b><small>แจกไพ่คนละใบ มี K ใบเดียว ใครได้ K เป็น King ออกคำสั่งได้</small></span>
+          </button>
           <button class="mode" style="--c:#E8467C" data-mode="tap">
             <span class="mode-emoji">👆</span>
             <span><b>แข่งกดรัว</b><small>วางมือถือกลางวง ได้คนละสี กดรัวให้ไวที่สุด สีที่ชนะขึ้นกลางจอ</small></span>
@@ -292,6 +297,7 @@
         else if (m === 'wheel') renderWheel();
         else if (m === 'drink') renderDrinkSetup();
         else if (m === 'tap') renderTapSetup();
+        else if (m === 'king') renderKingSetup();
         else renderSpySetup();
       }));
       $('[data-go="decks"]').addEventListener('click', renderDecks);
@@ -1399,11 +1405,13 @@
             </div>
           </div>`).join('')}
         <div class="tap-hub" id="hub">
-          <div class="hub-disc" id="disc"><small id="hubTop"></small><b id="hubBig">3</b><small id="hubSmall">เตรียมนิ้ว!</small></div>
-          <div class="hub-actions hidden" id="hubAct">
-            <button class="btn primary" id="again">อีกรอบ</button>
-            <button class="btn" id="setup">ตั้งค่า</button>
-            <button class="btn" data-home>หน้าแรก</button>
+          <div class="hub-disc" id="disc">
+            <small id="hubTop"></small><b id="hubBig">3</b><small id="hubSmall">เตรียมนิ้ว!</small>
+            <div class="hub-actions hidden" id="hubAct">
+              <button class="icon-btn" id="again" aria-label="อีกรอบ" title="อีกรอบ">🔄</button>
+              <button class="icon-btn" id="setup" aria-label="ตั้งค่า" title="ตั้งค่า">⚙️</button>
+              <button class="icon-btn" data-home aria-label="หน้าแรก" title="หน้าแรก">🏠</button>
+            </div>
           </div>
         </div>
       </section>`, () => {
@@ -1421,8 +1429,9 @@
         const zw = W / cols, zh = H / rows;
         root.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
         root.style.gridTemplateRows = `repeat(${rows}, 1fr)`;
-        root.style.setProperty('--fs', `${Math.min(140, Math.min(zw, zh) * 0.3)}px`);
-        root.classList.toggle('many', n >= 5 || (land && n >= 3)); // โซนเตี้ย/แคบ → วงกลมผู้ชนะเล็กลง
+        const fs = Math.min(140, Math.min(zw, zh) * 0.3);
+        root.style.setProperty('--fs', `${fs}px`);
+        let room = Infinity; // ระยะจากกลางจอถึงขอบข้อความที่ใกล้สุด
         zones.forEach((z, i) => {
           const r = Math.floor(i / cols), c = i % cols;
           z.style.gridColumn = i === n - 1 ? `${c + 1} / -1` : '';
@@ -1431,8 +1440,15 @@
           else if (r < rows / 2) rot = 180; // ครึ่งบน = นั่งฝั่งตรงข้าม
           z.style.setProperty('--rot', `${rot}deg`);
           // ดันข้อความไปทางขอบฝั่งคนกด ไม่ให้วงกลมกลางจอบังตอนประกาศผล
-          z.style.setProperty('--push', `${(rot % 180 ? zw : zh) * 0.18}px`);
+          const push = (rot % 180 ? zw : zh) * 0.18;
+          z.style.setProperty('--push', `${push}px`);
+          const rad = (rot * Math.PI) / 180;
+          const x0 = c * zw, x1 = i === n - 1 ? W : x0 + zw;
+          const px = (x0 + x1) / 2 - Math.sin(rad) * push, py = r * zh + zh / 2 + Math.cos(rad) * push;
+          room = Math.min(room, Math.hypot(px - W / 2, py - H / 2) - fs * 0.95); // fs×0.95 ≈ ครึ่งความสูงข้อความ (ชื่อ+ตัวเลข+2 บรรทัดผล)
         });
+        // วงกลมผู้ชนะใหญ่สุดเท่าที่ไม่บังผลของใคร (แต่ไม่เล็กกว่า 150px จะได้ยังอ่านออก)
+        root.style.setProperty('--disc', `${Math.max(150, Math.min(300, Math.min(W, H) * 0.64, room * 2 - 12))}px`);
       };
 
       const markLeader = () => {
@@ -1525,6 +1541,112 @@
         Wake.off();
         window.removeEventListener('resize', layout);
       };
+    });
+  }
+
+  /* =====================================================================
+   * King — แจกไพ่คนละใบ ไม่ว่ากี่คนจะมี K ใบเดียวเสมอ คนได้ K = King (ผู้ชนะ) มีสิทธิ์ออกคำสั่ง
+   * ไพ่ K เปิดโชว์เองหลังแจก · ใบอื่นคว่ำไว้ แตะถึงจะเปิด (King สั่งเป็นเลขไพ่โดยไม่รู้ว่าใครถือ)
+   * ไพ่ใบอื่นไม่ซ้ำหน้ากัน (A–Q มี 12 หน้า) ถ้าคนเยอะกว่านั้นค่อยซ้ำหน้าแต่คนละดอก
+   * ===================================================================== */
+  const SUITS = ['♠', '♥', '♦', '♣'];
+  const RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q'];
+  const KING_MIN = 2, KING_MAX = 20;
+  const kingCfg = { players: Math.min(KING_MAX, Math.max(KING_MIN, Math.round(Number(store.get('kingPlayers', 5))) || 5)) };
+  const dealKing = (n) => {
+    const deck = shuffle(RANKS.flatMap((r) => SUITS.map((s) => ({ r, s }))));
+    const seen = new Set(), unique = [], dup = [];
+    deck.forEach((c) => { if (seen.has(c.r)) dup.push(c); else { seen.add(c.r); unique.push(c); } });
+    const cards = [...unique, ...dup].slice(0, n - 1);
+    const king = Math.floor(Math.random() * n);
+    cards.splice(king, 0, { r: 'K', s: pick(SUITS), king: true });
+    return { king, cards };
+  };
+
+  function renderKingSetup() {
+    enterApp();
+    show(`
+      ${topbar('👑 King')}
+      <section class="page">
+        <ol class="howto">
+          <li>แจกไพ่ให้ทุกคน คนละใบ · ไม่ว่าเล่นกี่คน จะมี <b>ไพ่ K แค่ใบเดียว</b> เสมอ</li>
+          <li>คนที่ได้ K คือ <b>King 👑</b> ไพ่จะเปิดโชว์เองทันที · ไพ่ของคนอื่นคว่ำไว้ <b>แตะถึงจะเปิด</b></li>
+          <li>King ออกคำสั่ง 1 ข้อ เช่น “เลข 3 กับเลข 7 ร้องเพลงคู่” แล้วค่อยเปิดไพ่ดูว่าใครโดน</li>
+        </ol>
+        <div class="stepper">
+          <span>ผู้เล่น</span>
+          <button class="icon-btn" data-d="-1" aria-label="ลดผู้เล่น">−</button>
+          <b>${kingCfg.players}</b>
+          <button class="icon-btn" data-d="1" aria-label="เพิ่มผู้เล่น">＋</button>
+        </div>
+        <button class="btn big primary" id="go">แจกไพ่! 🃏</button>
+      </section>`, () => {
+      bindHome();
+      $$('[data-d]').forEach((b) => b.addEventListener('click', () => {
+        kingCfg.players = Math.min(KING_MAX, Math.max(KING_MIN, kingCfg.players + Number(b.dataset.d)));
+        store.set('kingPlayers', kingCfg.players);
+        renderKingSetup();
+      }));
+      $('#go').addEventListener('click', () => { Sound.unlock(); playKing(kingCfg.players); });
+    });
+  }
+
+  function playKing(n) {
+    enterApp();
+    const { king, cards } = dealKing(n);
+    let kingId = 0;
+    show(`
+      ${topbar('👑 King')}
+      <section class="page center">
+        <div class="king-banner" id="banner">
+          <small>King รอบนี้คือ</small>
+          <b>คนที่ ${king + 1}</b>
+          <span>มีสิทธิ์ออกคำสั่ง 1 ข้อ 👑</span>
+        </div>
+        <div class="kgrid">
+          ${cards.map((c, i) => `
+            <button class="kcard${c.king ? ' king' : ''}" data-i="${i}" aria-label="ไพ่ของคนที่ ${i + 1}">
+              <div class="kc-inner">
+                <div class="kc-face kc-back">?</div>
+                <div class="kc-face kc-front${c.s === '♥' || c.s === '♦' ? ' red' : ''}">
+                  <i>${c.r}${c.s}</i><b>${c.r}</b><span class="kc-suit">${c.king ? '👑' : c.s}</span>
+                </div>
+              </div>
+              <span class="kc-who">คนที่ ${i + 1}</span>
+            </button>`).join('')}
+        </div>
+        <div class="btn-row">
+          <button class="btn big primary" id="redeal">แจกใหม่ 🔄</button>
+          <button class="btn" id="openAll">เปิดทุกใบ</button>
+        </div>
+        <button class="link" id="setup">เปลี่ยนจำนวนผู้เล่น</button>
+      </section>`, () => {
+      bindHome();
+      const all = $$('.kcard');
+      const syncOpenAll = () => { $('#openAll').disabled = all.every((c) => c.classList.contains('open')); };
+      const flip = (el) => {
+        if (el.classList.contains('open')) return;
+        el.classList.add('open');
+        el.setAttribute('aria-label', `ไพ่ของคนที่ ${Number(el.dataset.i) + 1}: ${cards[el.dataset.i].r}${cards[el.dataset.i].s}`);
+        syncOpenAll();
+      };
+      all.forEach((el) => el.addEventListener('click', () => {
+        if (el.classList.contains('open') || el.classList.contains('king')) return; // ไพ่ K เปิดเอง
+        flip(el);
+        Sound.tick();
+        buzz(30);
+      }));
+      // แจกเสร็จแล้ว K เปิดโชว์เอง
+      kingId = setTimeout(() => {
+        flip(all[king]);
+        $('#banner').classList.add('show');
+        Sound.correct();
+        buzz([60, 40, 120]);
+      }, 600);
+      $('#openAll').addEventListener('click', () => { all.forEach(flip); Sound.tick(); });
+      $('#redeal').addEventListener('click', () => playKing(n));
+      $('#setup').addEventListener('click', renderKingSetup);
+      return () => clearTimeout(kingId);
     });
   }
 
