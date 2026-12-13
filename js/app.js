@@ -69,8 +69,44 @@
       o.start(t);
       o.stop(t + dur + 0.05);
     };
+    /** เสียงเต๋ากระทบ = noise สั้น ๆ ผ่าน bandpass (ความถี่สูง = เต๋ากระทบกัน · ต่ำลง = กระทบโต๊ะ) */
+    let noiseBuf = null;
+    const clack = (c, t, vol, freq) => {
+      if (!noiseBuf) {
+        noiseBuf = c.createBuffer(1, Math.floor(c.sampleRate * 0.06), c.sampleRate);
+        const d = noiseBuf.getChannelData(0);
+        for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      }
+      const src = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+      src.buffer = noiseBuf;
+      f.type = 'bandpass';
+      f.frequency.value = freq;
+      f.Q.value = 2;
+      g.gain.setValueAtTime(vol, t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.045);
+      src.connect(f).connect(g).connect(c.destination);
+      src.start(t);
+      src.stop(t + 0.06);
+    };
+    /** ทอยเต๋า 2 ลูก: เขย่าในมือ shake วิ แล้วตกกระทบโต๊ะ 3 ครั้งภายใน toss วิ (ตรงกับจังหวะแตะโต๊ะใน keyframes toss 40/70/100%) */
+    const dice = (shake, toss) => {
+      if (!settings.sound) return;
+      const c = ensure();
+      if (!c) return;
+      const t0 = c.currentTime + 0.02;
+      for (let t = 0; t < shake; t += 0.03 + Math.random() * 0.03) clack(c, t0 + t, 0.15 + Math.random() * 0.2, 3000 + Math.random() * 2500);
+      [[0.4, 1], [0.7, 0.5], [1, 0.22]].forEach(([k, a]) => {
+        const t = t0 + shake + toss * k;
+        clack(c, t, 0.9 * a, 1400 + Math.random() * 800);
+        clack(c, t + 0.012 + Math.random() * 0.02, 0.8 * a, 1400 + Math.random() * 800);
+        tone(150, 0.07, 'sine', t - c.currentTime, 0.25 * a);
+      });
+      for (let k = 0.42; k < 1; k += 0.035 + Math.random() * 0.04) clack(c, t0 + shake + toss * k, 0.12 * (1.1 - k), 2200 + Math.random() * 1500);
+    };
     return {
       unlock: ensure,
+      dice,
+      step: () => tone(700, 0.06, 'triangle', 0, 0.12),
       tick: () => tone(880, 0.08, 'square', 0, 0.08),
       go: () => tone(1320, 0.3, 'square', 0, 0.1),
       warn: () => tone(660, 0.06, 'square', 0, 0.06),
@@ -269,7 +305,7 @@
           </button>
           <button class="mode" style="--c:#A61E4D" data-mode="drink">
             <span class="mode-emoji">🎲</span>
-            <span><b>เศรษฐีวงเหล้า</b><small>ทอยเต๋าเดินกระดาน ตกช่องไหนโดนช่องนั้น · มีกระดานสำเร็จรูปและกำหนดเอง</small></span>
+            <span><b>เศรษฐีวงเหล้า</b><small>ทอยเต๋า 2 ลูกเดินกระดานสี่เหลี่ยม ตกช่องไหนโดนช่องนั้น · คลาสสิก/สายจิบ/กำหนดเอง</small></span>
           </button>
           <button class="mode" style="--c:#B7791F" data-mode="king">
             <span class="mode-emoji">👑</span>
@@ -1100,42 +1136,73 @@
   }
 
   /* =====================================================================
-   * เศรษฐีวงเหล้า — ทอยเต๋าเดินรอบกระดาน ตกช่องไหนทำตามช่องนั้น
-   * กระดานสำเร็จรูป (D.drinkBoard) หรือกำหนดเอง (บรรทัดละช่อง) · วางช่องเป็นวงกลม จึงรองรับกี่ช่องก็ได้
+   * เศรษฐีวงเหล้า — ทอยเต๋า 2 ลูกเดินรอบกระดานสี่เหลี่ยม (แบบเกมเศรษฐี) ตกช่องไหนทำตามช่องนั้น
+   * กระดาน: คลาสสิก 32 ช่อง (D.drinkClassic) · สายจิบ 24 ช่อง (D.drinkBoard) · กำหนดเอง (บรรทัดละช่อง)
+   * วางช่องตามขอบสี่เหลี่ยมเป็น % ของกระดาน (START มุมล่างซ้าย เดินไปทางขวา) จึงรองรับกี่ช่องก็ได้
+   * กฎเหล็ก: ทอยได้เบิ้ล (หน้าเหมือนกัน) ทอยต่อ · เบิ้ล 3 ครั้งติด ไม่ได้เดิน พัก 1 ตา
    * ===================================================================== */
   const PLAYER_COLORS = ['#FF5A5F', '#3D7DD8', '#2BB673', '#E0A100', '#8E5CD9', '#14A3A3', '#E8467C', '#F28C28', '#3B2314', '#6C5B7B'];
+  const CELL_COLORS = { r: '#E53935', y: '#FDD835', g: '#2E7D32', p: '#D81B7A', v: '#5E2A84', n: '#1F3B73', k: '#2B2B2B' };
+  const CELL_CYCLE = ['r', 'y', 'g', 'n', 'p', 'v'];
   const CUSTOM_EMOJI = ['🍺', '🥂', '🎲', '😈', '🎤', '💃', '🤫', '🍻', '🫵', '😇'];
-  const DICE = ['⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
+  const PIPS = { 1: [5], 2: [3, 7], 3: [3, 5, 7], 4: [1, 3, 7, 9], 5: [1, 3, 5, 7, 9], 6: [1, 3, 4, 6, 7, 9] };
+  // มุมหมุนลูกเต๋า [rotateX, rotateY] ที่ทำให้หน้านั้นหันออกมา (ตรงข้ามกับตำแหน่ง .f1–.f6 ใน CSS)
+  const FACE_ROT = { 1: [0, 0], 2: [0, -90], 3: [-90, 0], 4: [90, 0], 5: [0, 90], 6: [0, 180] };
+  const SHAKE_MS = 400, TOSS_MS = 1100; // ต้องตรงกับ animation .die3.toss และ transition ของ .cube
   const loadedPlayers = store.get('drinkPlayers', null);
   const drinkCfg = {
-    board: 'preset',
+    board: 'classic',
     players: Array.isArray(loadedPlayers) && loadedPlayers.length >= 2 && loadedPlayers.length <= 10
       && loadedPlayers.every((p) => typeof p === 'string')
       ? loadedPlayers.map((p) => p.slice(0, 16)) : ['ผู้เล่น 1', 'ผู้เล่น 2', 'ผู้เล่น 3'],
   };
 
+  /** แบ่งช่องที่ไม่ใช่มุมไปลงขอบ [ล่าง, ขวา, บน, ซ้าย] ให้ขอบบน/ล่างยาวกว่านิดหน่อยแบบกระดานจริง */
+  const splitSides = (n) => {
+    const m = n - 4, h = Math.max(1, Math.round((m * 2) / 7)), v = m - 2 * h;
+    return [h, Math.ceil(v / 2), h, Math.floor(v / 2)];
+  };
+  /** ตำแหน่งช่อง (% ของกระดาน) เรียงตามทางเดิน: มุมล่างซ้าย → ขวา → ขึ้น → ซ้าย → ลง · C = ขนาดมุม */
+  const perimeter = ([b, r, t, l], C) => {
+    const M = 100 - 2 * C, out = [];
+    const put = (x, y, w, h, corner) => out.push({ x, y, w, h, corner });
+    put(0, 100 - C, C, C, true);
+    for (let k = 0; k < b; k++) put(C + (k * M) / b, 100 - C, M / b, C);
+    put(100 - C, 100 - C, C, C, true);
+    for (let k = 0; k < r; k++) put(100 - C, 100 - C - ((k + 1) * M) / r, C, M / r);
+    put(100 - C, 0, C, C, true);
+    for (let k = 0; k < t; k++) put(100 - C - ((k + 1) * M) / t, 0, M / t, C);
+    put(0, 0, C, C, true);
+    for (let k = 0; k < l; k++) put(0, C + (k * M) / l, C, M / l);
+    return out;
+  };
+  const dieHTML = (i) => `<div class="die3" id="die${i}"><div class="tilt"><div class="cube">${[1, 2, 3, 4, 5, 6].map((f) => `
+    <div class="face f${f}">${PIPS[f].map((p) => `<i style="grid-area:${Math.ceil(p / 3)}/${((p - 1) % 3) + 1}"></i>`).join('')}</div>`).join('')}
+    </div></div></div>`;
+
   function renderDrinkSetup() {
     enterApp();
+    const list = (sq) => `<details class="board-list"><summary>ดูทุกช่อง (${sq.length} ช่อง)</summary>
+      <ol start="0">${sq.map((q) => `<li>${q.e} ${esc(q.t)}</li>`).join('')}</ol></details>`;
     const draw = () => show(`
       ${topbar('🎲 เศรษฐีวงเหล้า')}
       <section class="page">
         <ol class="howto">
-          <li>ผลัดกันทอยเต๋า เดินตัวหมากไปรอบกระดาน</li>
-          <li>ตกช่องไหน <b>ทำตามช่องนั้น</b> · กระดานสำเร็จรูปมีโบนัสตอนผ่านจุดเริ่ม</li>
-          <li>เล่นไปเรื่อย ๆ จนกว่าจะพอ แล้วกด ✕ เพื่อจบเกม</li>
+          <li>ผลัดกันทอยเต๋า 2 ลูก เดินหมากรอบกระดานตามแต้มรวม</li>
+          <li>ตกช่องไหน <b>ทำตามช่องนั้น</b> · ช่อง 🍀 เสี่ยงดวง สุ่มการ์ดให้</li>
+          <li><b>กฎเหล็ก</b> ทอยได้เบิ้ล (หน้าเหมือนกัน) ทอยต่อ · เบิ้ล 3 ครั้งติด พัก 1 ตา</li>
+          <li>ไม่เมาห้ามเลิก 😆 เลิกก่อนจ่ายค่าเหล้า · พอแล้วกด ✕ เพื่อจบเกม</li>
         </ol>
         <p class="muted small">🍹 ดื่มแต่พอดี ใช้น้ำเปล่าหรือน้ำหวานแทนได้ · ดื่มแล้วไม่ขับ</p>
         <p class="lead">กระดาน</p>
         <div class="seg" id="boardSeg">
-          <button data-b="preset" class="${drinkCfg.board === 'preset' ? 'on' : ''}">📋 สำเร็จรูป</button>
+          <button data-b="classic" class="${drinkCfg.board === 'classic' ? 'on' : ''}">🥃 คลาสสิก</button>
+          <button data-b="sip" class="${drinkCfg.board === 'sip' ? 'on' : ''}">🍺 สายจิบ</button>
           <button data-b="custom" class="${drinkCfg.board === 'custom' ? 'on' : ''}">✏️ กำหนดเอง</button>
         </div>
-        ${drinkCfg.board === 'preset' ? `
-          <details class="board-list"><summary>ดูบทลงโทษทั้ง ${D.drinkBoard.length} ช่อง</summary>
-            <ol start="0">${D.drinkBoard.map((q) => `<li>${q.e} ${esc(q.t)}</li>`).join('')}</ol>
-          </details>` : `
-          <textarea id="customBoard" rows="8" placeholder="หนึ่งบรรทัด = หนึ่งช่อง (5–40 ช่อง)&#10;เช่น ดื่ม 1 จิบ&#10;คนทางซ้ายดื่ม&#10;ร้องเพลง 1 ท่อน">${esc(store.get('drinkCustom', ''))}</textarea>
-          <p class="muted small">ช่อง “จุดเริ่ม” แอปใส่ให้เอง · ช่องเรียงตามลำดับบรรทัด</p>`}
+        ${drinkCfg.board === 'classic' ? list(D.drinkClassic.squares) : drinkCfg.board === 'sip' ? list(D.drinkBoard) : `
+          <textarea id="customBoard" rows="8" placeholder="หนึ่งบรรทัด = หนึ่งช่อง (7–40 ช่อง)&#10;เช่น ดื่ม 1 จิบ&#10;คนทางซ้ายดื่ม&#10;ร้องเพลง 1 ท่อน">${esc(store.get('drinkCustom', ''))}</textarea>
+          <p class="muted small">ช่อง “START” แอปใส่ให้เอง · ช่องเรียงตามลำดับบรรทัด</p>`}
         <p class="lead">ผู้เล่น (2–10 คน)</p>
         <div class="teams">
           ${drinkCfg.players.map((p, i) => `
@@ -1162,22 +1229,32 @@
       if (add) add.addEventListener('click', () => { sync(); drinkCfg.players.push(`ผู้เล่น ${drinkCfg.players.length + 1}`); draw(); });
       $('#go').addEventListener('click', () => {
         sync();
-        let squares = D.drinkBoard;
-        if (drinkCfg.board === 'custom') {
+        let squares, sides = null;
+        if (drinkCfg.board === 'classic') {
+          ({ squares, sides } = D.drinkClassic);
+        } else if (drinkCfg.board === 'sip') {
+          squares = D.drinkBoard;
+        } else {
           const lines = store.get('drinkCustom', '').split('\n').map((x) => x.trim()).filter(Boolean);
           const long = lines.find((l) => graphemes(l).length > 80);
-          if (lines.length < 5 || lines.length > 40) { $('#err').textContent = `กระดานกำหนดเองต้องมี 5–40 ช่อง (ตอนนี้ ${lines.length})`; return; }
+          if (lines.length < 7 || lines.length > 40) { $('#err').textContent = `กระดานกำหนดเองต้องมี 7–40 ช่อง (ตอนนี้ ${lines.length})`; return; }
           if (long) { $('#err').textContent = `ช่องนี้ยาวเกิน 80 ตัวอักษร: ${long.slice(0, 20)}…`; return; }
-          squares = [{ e: '🏁', t: 'จุดเริ่ม · รอดตัว' }, ...lines.map((t, i) => ({ e: CUSTOM_EMOJI[i % CUSTOM_EMOJI.length], t }))];
+          squares = [{ e: '🏁', s: 'START', t: 'จุดเริ่ม · รอดตัว' }, ...lines.map((t, i) => ({ e: CUSTOM_EMOJI[i % CUSTOM_EMOJI.length], t }))];
         }
+        // ขั้นต่ำ 7 บรรทัด (+START = 8) ให้ทุกขอบมีช่องอย่างน้อย 1 ช่อง · กระดานที่ไม่ได้กำหนดสีไว้ ไล่สีให้เอง (START สีเข้มเสมอ)
+        squares = squares.map((q, i) => ({ ...q, c: q.c || (i === 0 ? 'k' : CELL_CYCLE[(i - 1) % CELL_CYCLE.length]) }));
         store.set('drinkPlayers', drinkCfg.players);
         Sound.unlock();
         playDrink({
           squares,
-          bonus: drinkCfg.board === 'preset' ? D.drinkStartBonus : '',
+          sides: sides || splitSides(squares.length),
+          bonus: drinkCfg.board === 'sip' ? D.drinkStartBonus : '',
           players: drinkCfg.players.map((name, i) => ({ name, color: PLAYER_COLORS[i], pos: 0, skip: 0 })),
           turn: 0,
+          dbl: 0, // จำนวนครั้งที่ทอยเบิ้ลติดกันของคนที่กำลังเล่น
+          lastDbl: false,
           again: false,
+          pending: null, // ช่องที่ต้องเดินต่อหลังปิดการ์ด: 'fwd' | 'home'
         });
       });
     });
@@ -1186,6 +1263,9 @@
 
   function playDrink(g) {
     const N = g.squares.length;
+    const pos = perimeter(g.sides, 16);
+    const cur = () => g.players[g.turn];
+    const rot = [{ x: 0, y: 0, z: -8 }, { x: 0, y: 0, z: 10 }];
     let busy = false;
     const timers = [];
     const later = (fn, ms) => { timers.push(setTimeout(fn, ms)); };
@@ -1196,12 +1276,19 @@
         <span class="icon-btn ghost"></span>
       </header>
       <section class="drink">
-        <div class="board" id="board">
-          ${g.squares.map((q, i) => `<div class="sq${i === 0 ? ' start' : ''}" data-sq="${i}"><span>${q.e}</span><div class="toks"></div></div>`).join('')}
-          <div class="board-center">
+        <div class="mboard" id="board" style="--C:16%">
+          ${g.squares.map((q, i) => {
+            const p = pos[i];
+            return `<div class="cell${p.corner ? ' corner' : ''}${q.c === 'y' ? ' lt' : ''}" data-sq="${i}"
+              style="left:${p.x}%;top:${p.y}%;width:${p.w}%;height:${p.h}%;--bg:${CELL_COLORS[q.c]}">
+              <span class="ce">${q.e}</span><span class="cl">${esc(q.s || q.t)}</span><div class="toks"></div></div>`;
+          }).join('')}
+          <div class="mb-center">
+            <div class="mb-brand">phigusz</div>
+            <div class="mb-sub">เกมเศรษฐี · วงเหล้า</div>
             <div class="whose" id="whose"></div>
-            <div class="die" id="die">🎲</div>
-            <button class="btn primary" id="roll">ทอยเต๋า</button>
+            <div class="tray" id="tray" role="button" aria-label="ทอยเต๋า">${dieHTML(0)}${dieHTML(1)}</div>
+            <button class="btn primary mb-roll" id="roll">ทอยเต๋า 🎲</button>
             <div class="note" id="note"></div>
           </div>
         </div>
@@ -1217,57 +1304,83 @@
         </div>
       </section>`, () => {
       const board = $('#board');
-      const layout = () => {
-        const W = board.clientWidth, r = W * 0.42;
-        const s = Math.min(W * 0.13, ((2 * Math.PI * r) / N) * 0.82);
-        $$('.sq', board).forEach((el, i) => {
-          const t = (i / N) * 2 * Math.PI - Math.PI / 2;
-          el.style.left = `${W / 2 + r * Math.cos(t) - s / 2}px`;
-          el.style.top = `${W / 2 + r * Math.sin(t) - s / 2}px`;
-          el.style.width = el.style.height = `${s}px`;
-          el.style.fontSize = `${s * 0.5}px`;
-        });
+      const dice = [$('#die0'), $('#die1')];
+      const cubes = dice.map((d) => $('.cube', d));
+      const setCube = (i) => { const r = rot[i]; cubes[i].style.transform = `rotateZ(${r.z}deg) rotateX(${r.x}deg) rotateY(${r.y}deg)`; };
+      /** หมุนต่อจากมุมเดิมอีก 2–3 รอบแล้วไปจบที่หน้า v · rotateZ (ซ้ายสุด) = บิดบนโต๊ะ ไม่เปลี่ยนหน้าที่หงาย */
+      const spin = (i, v) => {
+        const r = rot[i], [tx, ty] = FACE_ROT[v];
+        r.x = tx + 360 * (Math.ceil(r.x / 360) + 2 + (Math.random() < 0.5 ? 1 : 0));
+        r.y = ty + 360 * (Math.ceil(r.y / 360) + 1 + (Math.random() < 0.5 ? 1 : 0));
+        r.z = 360 * (Math.round(r.z / 360) + 1) + (Math.random() * 40 - 20);
+        setCube(i);
       };
+      [5, 3].forEach((v, i) => { [rot[i].x, rot[i].y] = FACE_ROT[v]; setCube(i); });
+
       const drawTokens = () => {
         $$('.toks', board).forEach((t) => { t.innerHTML = ''; });
         g.players.forEach((p, i) => {
           board.querySelector(`[data-sq="${p.pos}"] .toks`)
             .insertAdjacentHTML('beforeend', `<i class="tok${i === g.turn ? ' me' : ''}" style="background:${p.color}"></i>`);
         });
-        const here = g.players[g.turn].pos;
-        $$('.sq', board).forEach((el) => el.classList.toggle('here', Number(el.dataset.sq) === here));
+        const here = cur().pos;
+        $$('.cell', board).forEach((el) => el.classList.toggle('here', Number(el.dataset.sq) === here));
       };
       const drawPlayers = () => {
-        $('#plist').innerHTML = g.players.map((p, i) => `<span class="pchip${i === g.turn ? ' on' : ''}" style="--c:${p.color}">${esc(p.name)}${p.skip ? ' ⛓️' : ''}</span>`).join('');
-        const cur = g.players[g.turn];
-        $('#whose').innerHTML = `ตาของ <b style="color:${cur.color}">${esc(cur.name)}</b>`;
+        $('#plist').innerHTML = g.players.map((p, i) => `<span class="pchip${i === g.turn ? ' on' : ''}" style="--c:${p.color}">${esc(p.name)}${p.skip ? ` 😴${p.skip}` : ''}</span>`).join('');
+        $('#whose').innerHTML = `ตาของ <b style="color:${cur().color}">${esc(cur().name)}</b>`;
+      };
+      const showCard = (e, who, text, extras, btn) => {
+        $('#cE').textContent = e;
+        $('#cW').textContent = who;
+        $('#cT').textContent = text;
+        $('#cB').innerHTML = extras.map(esc).join('<br>');
+        $('#cB').classList.toggle('hidden', !extras.length);
+        $('#next').textContent = btn;
+        $('#card').classList.remove('hidden');
       };
       const land = (passed) => {
-        const p = g.players[g.turn], q = g.squares[p.pos];
-        const bonus = passed && g.bonus ? g.bonus : '';
-        $('#cE').textContent = q.e;
-        $('#cW').textContent = p.name;
-        $('#cT').textContent = q.t;
-        $('#cB').textContent = bonus;
-        $('#cB').classList.toggle('hidden', !bonus);
-        if (q.skip) p.skip = 1;
-        g.again = !!q.again;
-        $('#next').textContent = g.again ? 'ทอยอีกครั้ง 🎲' : 'ตาต่อไป';
-        $('#card').classList.remove('hidden');
+        const p = cur(), q = g.squares[p.pos];
+        const extras = [];
+        if (passed && g.bonus) extras.push(g.bonus);
+        if (q.skip) p.skip += q.skip;
+        g.pending = q.fwd ? 'fwd' : q.home && p.pos !== 0 ? 'home' : null;
+        g.again = !g.pending && !p.skip && (!!q.again || g.lastDbl);
+        if (g.again && g.lastDbl && !q.again) extras.push('เบิ้ล! ได้ทอยอีกครั้ง 🎲');
+        if (g.lastDbl && p.skip) extras.push('ทอยได้เบิ้ล แต่ต้องพักก่อน 😴');
+        const btn = g.pending === 'fwd' ? `เดินต่อ ${q.fwd} ช่อง ▶` : g.pending === 'home' ? 'กลับจุดเริ่ม ▶'
+          : g.again ? 'ทอยอีกครั้ง 🎲' : 'ตาต่อไป';
+        if (q.chance) showCard('🍀', `${p.name} · เสี่ยงดวง`, pick(D.drinkChance), extras, btn);
+        else showCard(q.e, p.name, q.t, extras, btn);
         Sound.correct();
         buzz(60);
       };
-      const move = (steps) => {
-        const p = g.players[g.turn];
+      const move = (steps, done) => {
+        const p = cur();
         let left = steps, passed = false;
         const step = () => {
           p.pos = (p.pos + 1) % N;
           if (p.pos === 0) passed = true;
-          Sound.tick();
+          Sound.step();
           drawTokens();
-          if (--left > 0) later(step, 220); else later(() => land(passed), 350);
+          if (--left > 0) later(step, 200); else later(() => done(passed), 350);
         };
         step();
+      };
+      const rolled = (v) => {
+        const p = cur(), dbl = v[0] === v[1];
+        g.dbl = dbl ? g.dbl + 1 : 0;
+        g.lastDbl = dbl;
+        $('#note').textContent = `${v[0]} + ${v[1]} = ${v[0] + v[1]}${dbl ? ' · เบิ้ล!' : ''}`;
+        if (g.dbl >= 3) {
+          g.dbl = 0;
+          p.skip += 1;
+          g.again = false;
+          g.pending = null;
+          later(() => { showCard('🎲🎲🎲', p.name, 'เบิ้ล 3 ครั้งติด! ไม่ได้เดิน พัก 1 ตา', [], 'ตาต่อไป'); Sound.pass(); buzz([60, 40, 60]); }, 400);
+          return;
+        }
+        later(() => move(v[0] + v[1], land), 450);
       };
       const roll = () => {
         if (busy) return;
@@ -1276,44 +1389,56 @@
         Sound.unlock();
         $('#roll').disabled = true;
         $('#note').textContent = '';
-        const val = 1 + Math.floor(Math.random() * 6);
-        let k = 0;
-        const flick = () => {
-          $('#die').textContent = DICE[Math.floor(Math.random() * 6)];
-          Sound.tick();
-          if (++k < 8) { later(flick, 80); return; }
-          $('#die').textContent = DICE[val - 1];
-          later(() => move(val), 400);
-        };
-        flick();
+        const v = [1 + Math.floor(Math.random() * 6), 1 + Math.floor(Math.random() * 6)];
+        Sound.dice(SHAKE_MS / 1000, TOSS_MS / 1000);
+        buzz(30);
+        dice.forEach((d) => { d.classList.remove('toss'); d.classList.add('shake'); });
+        later(() => {
+          dice.forEach((d, i) => {
+            d.classList.remove('shake');
+            void d.offsetWidth; // รีสตาร์ท animation toss
+            d.classList.add('toss');
+            spin(i, v[i]);
+          });
+          later(() => rolled(v), TOSS_MS + 100);
+        }, SHAKE_MS);
       };
-      const next = () => {
-        $('#card').classList.add('hidden');
-        const jailed = [];
+      const endTurn = () => {
+        const rested = [];
         if (!g.again) {
-          for (let guard = 0; guard < g.players.length * 2; guard++) {
+          g.dbl = 0;
+          for (let guard = 0; guard < 200; guard++) {
             g.turn = (g.turn + 1) % g.players.length;
             const p = g.players[g.turn];
-            if (p.skip > 0) { p.skip--; jailed.push(p.name); continue; }
+            if (p.skip > 0) { p.skip--; if (!rested.includes(p.name)) rested.push(p.name); continue; }
             break;
           }
         }
-        $('#note').textContent = jailed.length ? `⛓️ ${jailed.join(', ')} ติดคุก ข้ามตานี้` : '';
-        $('#die').textContent = '🎲';
+        $('#note').textContent = rested.length ? `😴 ${rested.join(', ')} พักตานี้` : g.again ? 'ทอยอีกครั้ง!' : '';
         $('#roll').disabled = false;
         busy = false;
         drawTokens();
         drawPlayers();
       };
+      const next = () => {
+        $('#card').classList.add('hidden');
+        const p = cur(), q = g.squares[p.pos];
+        if (g.pending === 'fwd') { g.pending = null; later(() => move(q.fwd, land), 250); return; }
+        if (g.pending === 'home') {
+          g.pending = null;
+          later(() => { p.pos = 0; Sound.step(); drawTokens(); later(() => land(false), 350); }, 250);
+          return;
+        }
+        endTurn();
+      };
       $('#roll').addEventListener('click', roll);
+      $('#tray').addEventListener('click', () => { if (!$('#roll').disabled) roll(); });
       $('#next').addEventListener('click', next);
       $('#quit').addEventListener('click', () => { if (confirm('จบเกมนี้?')) goHome(); });
-      layout();
       drawTokens();
       drawPlayers();
       Wake.on();
-      window.addEventListener('resize', layout);
-      return () => { timers.forEach(clearTimeout); Wake.off(); window.removeEventListener('resize', layout); };
+      return () => { timers.forEach(clearTimeout); Wake.off(); };
     });
   }
 
