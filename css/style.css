@@ -113,6 +113,8 @@ input:focus, textarea:focus { outline: none; border-color: var(--tea); }
   padding: 16px 18px; border-radius: var(--radius); background: var(--c); color: #fff;
   box-shadow: 0 6px 0 color-mix(in srgb, var(--c) 70%, #000), 0 10px 20px rgba(0, 0, 0, .08);
 }
+a.mode { text-decoration: none; }
+a.mode:active { transform: translateY(2px); }
 .mode b { display: block; font-size: 1.4rem; line-height: 1.2; }
 .mode small { display: block; opacity: .92; line-height: 1.35; }
 .mode-emoji {

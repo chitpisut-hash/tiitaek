@@ -319,6 +319,10 @@
             <span class="mode-emoji">🕵️</span>
             <span><b>หาสปาย</b><small>ทุกคนรู้คำลับ ยกเว้นสปาย ถามกันไปมาแล้วจับให้ได้</small></span>
           </button>
+          <a class="mode" style="--c:#3B3F9E" href="https://chitpisut-hash.github.io/lucky-draw/#/" target="_blank" rel="noopener">
+            <span class="mode-emoji">🎰</span>
+            <span><b>สุ่มสนุก ↗</b><small>Lucky Draw Arcade · ใส่รายชื่อครั้งเดียว เลือกเกมสุ่มได้หลายแบบ (เปิดแท็บใหม่ ต้องมีเน็ต)</small></span>
+          </a>
         </div>
         <div class="home-links">
           <button class="chip" data-go="decks">✏️ หมวดของฉัน</button>
