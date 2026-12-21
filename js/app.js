@@ -319,6 +319,10 @@
             <span class="mode-emoji">🕵️</span>
             <span><b>หาสปาย</b><small>ทุกคนรู้คำลับ ยกเว้นสปาย ถามกันไปมาแล้วจับให้ได้</small></span>
           </button>
+          <button class="mode" style="--c:#2E3A87" data-mode="werewolf">
+            <span class="mode-emoji">🐺</span>
+            <span><b>แวร์วูล์ฟ</b><small>กลางคืนหมาป่าแอบกัด กลางวันคุยกันแล้วโหวตจับหมาป่า · มีบทพูดให้ผู้ดำเนินเกม มือใหม่เล่นได้</small></span>
+          </button>
           <a class="mode" style="--c:#3B3F9E" href="https://chitpisut-hash.github.io/lucky-draw/#/" target="_blank" rel="noopener">
             <span class="mode-emoji">🎰</span>
             <span><b>สุ่มสนุก ↗</b><small>Lucky Draw Arcade · ใส่รายชื่อครั้งเดียว เลือกเกมสุ่มได้หลายแบบ (เปิดแท็บใหม่ ต้องมีเน็ต)</small></span>
@@ -338,6 +342,7 @@
         else if (m === 'drink') renderDrinkSetup();
         else if (m === 'tap') renderTapSetup();
         else if (m === 'king') renderKingSetup();
+        else if (m === 'werewolf') renderWWSetup();
         else renderSpySetup();
       }));
       $('[data-go="decks"]').addEventListener('click', renderDecks);
@@ -1812,6 +1817,547 @@
       $('#redeal').addEventListener('click', () => playKing(names));
       $('#setup').addEventListener('click', renderKingSetup);
       return () => stopAuto();
+    });
+  }
+
+  /* =====================================================================
+   * แวร์วูล์ฟ — มีผู้ดำเนินเกม (Mod) 1 คนถือมือถือ ไม่นับเป็นผู้เล่น
+   * แจกบทแบบส่งมือถือวน → คืน (หมาป่า → ผู้หยั่งรู้ → แม่มด) → เช้าประกาศคนตาย → คุย → โหวต → วนจนมีฝ่ายชนะ
+   * คืนเดียว = จบหลังโหวตครั้งแรก (โหวตโดนหมาป่า = ชาวบ้านชนะ) · หลายคืน = เล่นจนหมาป่าหมด หรือหมาป่า ≥ ฝั่งชาวบ้าน
+   * ===================================================================== */
+  const WW_MIN = 4, WW_MAX = 16;
+  const WW_ROLES = {
+    wolf: {
+      emoji: '🐺', name: 'มนุษย์หมาป่า', team: 'wolf',
+      night: 'ทุกคืน ลืมตาพร้อมหมาป่าตัวอื่น แล้วชี้เลือกเหยื่อร่วมกัน 1 คน',
+      day: 'แกล้งเป็นชาวบ้าน ช่วยคนอื่น “หา” หมาป่า และพยายามโยนความผิดให้คนบริสุทธิ์',
+      tip: 'อย่าปกป้องเพื่อนหมาป่าออกนอกหน้า ทุกคนจะจับได้',
+    },
+    seer: {
+      emoji: '🔮', name: 'ผู้หยั่งรู้', team: 'village',
+      night: 'ทุกคืน ชี้ 1 คน ผู้ดำเนินเกมจะบอกว่าคนนั้น “เป็นหมาป่า” หรือ “ไม่ใช่”',
+      day: 'ใช้ข้อมูลที่รู้ นำเพื่อนไปโหวตหมาป่า',
+      tip: 'ถ้าเปิดตัวเร็วไป หมาป่าจะเล็งกัดคุณคืนถัดไป รอจังหวะดี ๆ',
+    },
+    witch: {
+      emoji: '🧪', name: 'แม่มด', team: 'village',
+      night: 'รู้ว่าคืนนี้ใครถูกหมาป่ากัด มียา 2 ขวด ใช้ได้อย่างละ 1 ครั้งตลอดเกม: 💚 ยาชุบชีวิต ช่วยคนที่ถูกกัด · ☠️ ยาพิษ กำจัดใครก็ได้ 1 คน',
+      day: 'เป็นชาวบ้านคนหนึ่ง ช่วยกันหาหมาป่า',
+      tip: 'เก็บยาพิษไว้ใช้ตอนมั่นใจว่าใครเป็นหมาป่า',
+    },
+    guard: {
+      emoji: '🛡️', name: 'บอดี้การ์ด', team: 'village',
+      night: 'ทุกคืน ชี้ 1 คนที่จะคุ้มกัน ถ้าหมาป่ากัดคนนั้น เขาจะรอด · คุ้มกันตัวเองได้ แต่ห้ามคุ้มกันคนเดิม 2 คืนติดกัน (กันยาพิษแม่มดไม่ได้)',
+      day: 'เป็นชาวบ้านคนหนึ่ง สังเกตว่าใครน่าจะเป็นบทสำคัญที่หมาป่าอยากกัด',
+      tip: 'ถ้าเดาได้ว่าใครเป็นผู้หยั่งรู้ คุ้มกันคนนั้นไว้ หมาป่าจะกัดพลาด',
+    },
+    villager: {
+      emoji: '🧑‍🌾', name: 'ชาวบ้าน', team: 'village',
+      night: 'ไม่มีพลังพิเศษ หลับตาตลอดคืน',
+      day: 'ฟังคำพูด จับพิรุธ แล้วโหวตกำจัดคนที่น่าสงสัย',
+      tip: 'สังเกตคนที่พูดวกวน หรือรีบโยนความผิดให้คนอื่น',
+    },
+  };
+  const WW_ORDER = ['wolf', 'seer', 'witch', 'guard', 'villager'];
+  const WW_GUARD_MIN = 6; // คนน้อยกว่านี้ มีบอดี้การ์ดแล้วหมาป่ากัดใครไม่ค่อยตาย เกมยืด
+  const wwTeamName = (t) => (t === 'wolf' ? '🐺 ฝ่ายหมาป่า' : '🏡 ฝ่ายชาวบ้าน');
+  const wwWinText = (mode, team) => (team === 'wolf'
+    ? (mode === 'one' ? 'ชนะถ้าตอนโหวตไม่มีหมาป่าถูกกำจัดเลย' : 'ชนะเมื่อหมาป่าเหลือเท่ากับหรือมากกว่าฝั่งชาวบ้าน')
+    : (mode === 'one' ? 'ชนะถ้าโหวตกำจัดหมาป่าได้อย่างน้อย 1 ตัว' : 'ชนะเมื่อกำจัดหมาป่าได้ครบทุกตัว'));
+  const wwMaxWolves = (n) => Math.max(1, Math.floor((n - 1) / 3));
+  const wwDefWolves = (n) => Math.min(wwMaxWolves(n), n <= 6 ? 1 : n <= 10 ? 2 : n <= 14 ? 3 : 4);
+  const wwRecMode = (n) => (n <= 6 ? 'one' : 'multi'); // คนน้อยเล่นหลายคืนจะจบไวและเงียบเกิน · คนเยอะคืนเดียวหาไม่ทัน
+  /** หลายคืน: ทุกรอบตายราว 2 คน (กลางคืน 1 + โหวต 1) → หมาป่าชนะช้าสุดเมื่อชาวบ้านลดเหลือเท่าหมาป่า */
+  const wwMaxNights = (n, w) => Math.max(1, Math.ceil((n - 2 * w) / 2));
+  const loadedWW = store.get('wwCfg', null) || {};
+  const wwCfg = {
+    names: Array.isArray(loadedWW.names) && loadedWW.names.length >= WW_MIN && loadedWW.names.length <= WW_MAX
+      && loadedWW.names.every((x) => typeof x === 'string')
+      ? loadedWW.names.map((x) => x.slice(0, 16))
+      : Array.from({ length: 6 }, (_, i) => `ผู้เล่น ${i + 1}`),
+    mode: loadedWW.mode === 'one' || loadedWW.mode === 'multi' ? loadedWW.mode : null,
+    wolves: Number.isInteger(loadedWW.wolves) ? loadedWW.wolves : null,
+    seer: loadedWW.seer !== false,
+    witch: loadedWW.witch !== false,
+    guard: typeof loadedWW.guard === 'boolean' ? loadedWW.guard : null,
+    minutes: [2, 3, 5, 8].includes(loadedWW.minutes) ? loadedWW.minutes : 3,
+  };
+  const saveWW = () => store.set('wwCfg', wwCfg);
+  const wwFix = () => { // ค่าที่ไม่ได้เลือกเอง (null) = ตามที่แนะนำสำหรับจำนวนคนตอนนี้
+    const n = wwCfg.names.length;
+    if (!wwCfg.mode) wwCfg.mode = wwRecMode(n);
+    wwCfg.wolves = Math.min(wwMaxWolves(n), Math.max(1, wwCfg.wolves || wwDefWolves(n)));
+    if (wwCfg.guard == null) wwCfg.guard = n >= WW_GUARD_MIN;
+  };
+  const wwDeck = () => {
+    const n = wwCfg.names.length;
+    const deck = Array(wwCfg.wolves).fill('wolf');
+    if (wwCfg.seer) deck.push('seer');
+    if (wwCfg.witch) deck.push('witch');
+    if (wwCfg.guard) deck.push('guard');
+    while (deck.length < n) deck.push('villager');
+    return deck;
+  };
+  const wwCount = (roles) => WW_ORDER.filter((r) => roles.includes(r))
+    .map((r) => `<span class="ww-tag ${WW_ROLES[r].team}">${WW_ROLES[r].emoji} ${WW_ROLES[r].name} × ${roles.filter((x) => x === r).length}</span>`).join('');
+
+  /* ---------- อ่านออกเสียงบทของ Mod (ถ้าเครื่องมีเสียงภาษาไทย) ---------- */
+  const canSpeak = 'speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined';
+  const speak = (text) => {
+    if (!canSpeak) return;
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text.replace(/<[^>]+>/g, '').replace(/…/g, ' '));
+    u.lang = 'th-TH';
+    u.rate = 0.9;
+    speechSynthesis.speak(u);
+  };
+  const hush = () => { if (canSpeak) speechSynthesis.cancel(); };
+  /** กล่องบทพูดของ Mod · close = บทปิดท้ายขั้นนี้ */
+  const sayBox = (text, cls = '') => `
+    <div class="ww-say ${cls}">
+      <small>${cls === 'close' ? '✅ เสร็จแล้ว พูดว่า' : '📢 อ่านออกเสียง'}</small>
+      <div>${text}</div>
+      ${canSpeak ? `<button class="icon-btn ww-speak" data-say="${esc(text)}" aria-label="ให้มือถืออ่านให้">🔊</button>` : ''}
+    </div>`;
+
+  /* ---------- หน้าต่างลอย: คู่มือบทบาท / บทพูดทั้งหมด / บทบาททุกคน ---------- */
+  const wwModal = (title, body) => {
+    const el = document.createElement('div');
+    el.className = 'sq-card ww-modal';
+    el.innerHTML = `<div class="sq-card-in" role="dialog" aria-label="${esc(title)}">
+      <div class="ww-modal-head"><b>${title}</b><button class="icon-btn" data-x aria-label="ปิด">✕</button></div>
+      ${body}</div>`;
+    app.appendChild(el);
+    const close = () => el.remove();
+    el.addEventListener('click', (e) => { if (e.target === el || e.target.closest('[data-x]')) close(); });
+    $$('[data-say]', el).forEach((b) => b.addEventListener('click', () => speak(b.dataset.say)));
+  };
+  const wwGuideHTML = (mode) => `
+    <p class="muted small">กดดูได้ทุกเมื่อ ไม่เปิดเผยว่าใครได้บทอะไร</p>
+    <ul class="ww-guide">${WW_ORDER.map((r) => {
+      const R = WW_ROLES[r];
+      return `<li>
+        <div class="ww-guide-top"><span class="ww-guide-emoji">${R.emoji}</span><div><b>${R.name}</b><span class="ww-tag ${R.team}">${wwTeamName(R.team)}</span></div></div>
+        <p>🌙 <b>กลางคืน:</b> ${R.night}</p>
+        <p>☀️ <b>กลางวัน:</b> ${R.day}</p>
+        <p>🏆 <b>ชนะเมื่อ:</b> ${wwWinText(mode, R.team)}</p>
+        <p class="muted">💡 ${R.tip}</p>
+      </li>`;
+    }).join('')}</ul>
+    <div class="ww-note">⚖️ <b>ผู้ดำเนินเกม (Mod)</b> — ไม่อยู่ฝ่ายไหน คุมจังหวะ อ่านบทให้ทุกคนหลับ/ตื่น และตัดสินผลตามแอป ห้ามใบ้ด้วยสีหน้าหรือน้ำเสียง</div>`;
+  const wwScriptHTML = (g) => {
+    const has = (r) => g.roles.includes(r);
+    const rows = [
+      ['🌙 เริ่มคืน', 'ทุกคน… หลับตา ก้มหน้าลง', 'ขอให้ทุกคนเคาะโต๊ะเบา ๆ ตลอดคืน จะได้กลบเสียงคนที่ขยับ'],
+      has('guard') && ['🛡️ บอดี้การ์ด', 'บอดี้การ์ด… ลืมตา ชี้คนที่จะคุ้มกันคืนนี้ 1 คน', 'Mod กดชื่อ (ห้ามคนเดิมกับคืนก่อน) แล้วพูด “บอดี้การ์ด หลับตา”'],
+      ['🐺 หมาป่า', 'มนุษย์หมาป่า… ลืมตา แล้วชี้เลือกเหยื่อ 1 คน', 'Mod กดชื่อเหยื่อ แล้วพูด “หมาป่า หลับตา”'],
+      has('seer') && ['🔮 ผู้หยั่งรู้', 'ผู้หยั่งรู้… ลืมตา ชี้คนที่อยากรู้ว่าเป็นหมาป่าไหม', 'Mod กดชื่อ แล้วหันจอให้ผู้หยั่งรู้ดูผล → “ผู้หยั่งรู้ หลับตา”'],
+      has('witch') && ['🧪 แม่มด', 'แม่มด… ลืมตา คืนนี้คนนี้ถูกกัด จะใช้ยาชุบชีวิตไหม แล้วจะใช้ยาพิษกับใครไหม', 'Mod ชี้ไปที่เหยื่อ ให้แม่มดพยักหน้า/ส่ายหน้า แล้วชี้คนที่จะวางยา → “แม่มด หลับตา”'],
+      ['☀️ เช้า', 'ทุกคน… ลืมตาได้ เช้าแล้ว!', 'ประกาศคนที่ตายเมื่อคืน (แอปบอกให้) และเปิดบทของคนตาย'],
+      ['🗣️ กลางวัน', 'ทุกคนคุยกัน ใครน่าสงสัยที่สุด?', 'จับเวลา คนตายแล้วห้ามพูดช่วย'],
+      ['🗳️ โหวต', 'นับ 1 2 3 แล้วชี้คนที่จะกำจัดพร้อมกัน!', 'คนถูกชี้มากสุดถูกกำจัด · เสมอให้ชี้ใหม่เฉพาะคนที่เสมอ ยังเสมออีกไม่มีใครตาย'],
+    ].filter(Boolean);
+    return `
+      <p class="muted small">บทบาทที่ตายแล้ว Mod <b>ยังต้องเรียกตามปกติ</b> แล้วรอสักครู่ ไม่งั้นทุกคนจะรู้ว่าบทนั้นตายแล้ว</p>
+      <ol class="ww-script">${rows.map(([h, say, how]) => `
+        <li><b>${h}</b>
+          <div class="ww-say mini"><div>“${say}”</div>${canSpeak ? `<button class="icon-btn ww-speak" data-say="${esc(say)}" aria-label="อ่านออกเสียง">🔊</button>` : ''}</div>
+          <small>${how}</small></li>`).join('')}
+      </ol>
+      <p class="muted small">${g.mode === 'one' ? '🌓 คืนเดียว: โหวตครั้งเดียวแล้วจบเกม' : '🌗 หลายคืน: วนคืน → เช้า → โหวต จนกว่าจะมีฝ่ายชนะ'}</p>`;
+  };
+  const wwAllHTML = (g) => `
+    <p class="muted small">🤫 สำหรับ Mod เท่านั้น อย่าให้ผู้เล่นเห็นจอ</p>
+    <ul class="ww-all">${g.names.map((nm, i) => {
+      const R = WW_ROLES[g.roles[i]];
+      return `<li class="${g.alive[i] ? '' : 'dead'}"><span>${R.emoji}</span><b>${esc(nm)}</b><small>${R.name}${g.alive[i] ? '' : ' · ตายแล้ว'}</small></li>`;
+    }).join('')}</ul>
+    ${g.roles.includes('witch') ? `<p class="small">🧪 ยาแม่มด: 💚 ชุบชีวิต ${g.heal ? 'ยังมี' : 'ใช้แล้ว'} · ☠️ ยาพิษ ${g.poison ? 'ยังมี' : 'ใช้แล้ว'}</p>` : ''}`;
+
+  /** หัวจอระหว่างเกม: ปุ่มกลับหน้าแรกต้องยืนยัน + แถบเครื่องมือ Mod (mod=false ตอนส่งมือถือให้ผู้เล่น) */
+  const wwBar = (title, mod = true) => `
+    <header class="topbar">
+      <button class="icon-btn" data-wwhome aria-label="ออกจากเกม">←</button>
+      <h1>${title}</h1>
+      <span class="icon-btn ghost"></span>
+    </header>
+    <div class="ww-tools">
+      <button class="chip" data-tool="guide">📖 บทบาท</button>
+      ${mod ? '<button class="chip" data-tool="script">📜 บทพูด Mod</button><button class="chip" data-tool="all">👁 ดูบททุกคน</button>' : ''}
+    </div>`;
+  const bindWW = (g) => {
+    $$('[data-wwhome]').forEach((b) => b.addEventListener('click', () => { if (confirm('ออกจากเกมนี้? ความคืบหน้าจะหายนะ')) goHome(); }));
+    $$('[data-tool]').forEach((b) => b.addEventListener('click', () => {
+      const t = b.dataset.tool;
+      if (t === 'guide') wwModal('📖 บทบาทตัวละคร', wwGuideHTML(g.mode));
+      else if (t === 'script') wwModal('📜 บทพูดผู้ดำเนินเกม', wwScriptHTML(g));
+      else if (confirm('หน้านี้เปิดบทของทุกคน — Mod ดูคนเดียวนะ')) wwModal('👁 บทบาททุกคน', wwAllHTML(g));
+    }));
+    $$('[data-say]').forEach((b) => b.addEventListener('click', () => speak(b.dataset.say)));
+  };
+  const wwPick = (g, ok, sel) => `<div class="ww-pick">${g.names.map((nm, i) => (g.alive[i]
+    ? `<button data-pick="${i}" class="${i === sel ? 'on' : ''}" ${ok(i) ? '' : 'disabled'}>${esc(nm)}</button>`
+    : `<button disabled class="dead">💀 ${esc(nm)}</button>`)).join('')}</div>`;
+  const wwJudge = (g) => {
+    const alive = g.names.map((_, i) => i).filter((i) => g.alive[i]);
+    const wolves = alive.filter((i) => g.roles[i] === 'wolf').length;
+    if (!wolves) return 'village';
+    if (wolves >= alive.length - wolves) return 'wolf';
+    return null;
+  };
+
+  function renderWWSetup() {
+    enterApp();
+    wwFix();
+    const { names } = wwCfg;
+    const n = names.length, rec = wwRecMode(n), deck = wwDeck();
+    const modeBtn = (m, t, d) => `
+      <button class="ww-mode${wwCfg.mode === m ? ' on' : ''}" data-mode-ww="${m}">
+        <b>${t}${rec === m ? ' <span class="ww-rec">แนะนำ</span>' : ''}</b><small>${d}</small>
+      </button>`;
+    show(`
+      ${topbar('🐺 แวร์วูล์ฟ')}
+      <section class="page">
+        <ol class="howto">
+          <li>เลือก <b>ผู้ดำเนินเกม (Mod)</b> 1 คน ถือมือถือ ไม่นับเป็นผู้เล่น</li>
+          <li>ส่งมือถือวนให้ผู้เล่นแอบดูบทตัวเอง แล้วคืนให้ Mod</li>
+          <li><b>กลางคืน</b> ทุกคนหลับตา Mod อ่านบทบนจอ ปลุกทีละบทบาท · <b>กลางวัน</b> คุยกันแล้วโหวตกำจัดคนที่น่าสงสัย</li>
+        </ol>
+        <button class="chip" id="guide">📖 อ่านบทบาทตัวละครก่อนเล่น</button>
+        <p class="lead">ผู้เล่น (${WW_MIN}–${WW_MAX} คน ไม่รวม Mod)</p>
+        <div class="teams">
+          ${names.map((p, i) => `
+            <div class="team-row">
+              <input data-p="${i}" maxlength="16" value="${esc(p)}" aria-label="ชื่อผู้เล่นคนที่ ${i + 1}">
+              ${n > WW_MIN ? `<button class="icon-btn" data-del="${i}" aria-label="ลบผู้เล่น">✕</button>` : ''}
+            </div>`).join('')}
+          ${n < WW_MAX ? '<button class="chip" id="addP">＋ เพิ่มผู้เล่น</button>' : ''}
+        </div>
+        <p class="lead">รูปแบบเกม</p>
+        <div class="ww-modes">
+          ${modeBtn('one', '🌓 คืนเดียว', 'กลางคืน 1 ครั้ง → โหวต 1 ครั้งแล้วจบ · ราว 10 นาที เหมาะกับ 4–6 คน หรือมือใหม่')}
+          ${modeBtn('multi', '🌗 หลายคืน', `วนคืน–วันจนมีฝ่ายชนะ · ${n} คนนี้เล่นได้ราว ${wwMaxNights(n, wwCfg.wolves)} คืน เหมาะกับ 7 คนขึ้นไป`)}
+        </div>
+        <p class="lead">บทบาทในเกม</p>
+        <div class="stepper">
+          <span>🐺 หมาป่า <small class="muted">(แนะนำ ${wwDefWolves(n)})</small></span>
+          <button class="icon-btn" data-w="-1" aria-label="ลดหมาป่า">−</button>
+          <b>${wwCfg.wolves}</b>
+          <button class="icon-btn" data-w="1" aria-label="เพิ่มหมาป่า">＋</button>
+        </div>
+        <label class="toggle"><span><b>🔮 ผู้หยั่งรู้</b><small>ส่องได้คืนละ 1 คนว่าเป็นหมาป่าไหม</small></span><input type="checkbox" data-role="seer" ${wwCfg.seer ? 'checked' : ''}><i></i></label>
+        <label class="toggle"><span><b>🧪 แม่มด</b><small>ยาชุบชีวิต 1 ขวด + ยาพิษ 1 ขวด</small></span><input type="checkbox" data-role="witch" ${wwCfg.witch ? 'checked' : ''}><i></i></label>
+        <label class="toggle"><span><b>🛡️ บอดี้การ์ด</b><small>คุ้มกันคืนละ 1 คนจากหมาป่า · แนะนำ ${WW_GUARD_MIN} คนขึ้นไป</small></span><input type="checkbox" data-role="guard" ${wwCfg.guard ? 'checked' : ''}><i></i></label>
+        <div class="ww-count">${wwCount(deck)}</div>
+        <p class="lead">เวลาคุยกันตอนกลางวัน</p>
+        <div class="seg" id="minSeg">
+          ${[2, 3, 5, 8].map((m) => `<button data-m="${m}" class="${m === wwCfg.minutes ? 'on' : ''}">${m} นาที</button>`).join('')}
+        </div>
+        <button class="btn big primary" id="go">แจกบทบาท 🃏</button>
+      </section>`, () => {
+      bindHome();
+      const sync = () => {
+        $$('[data-p]').forEach((inp) => { names[inp.dataset.p] = inp.value.trim() || `ผู้เล่น ${Number(inp.dataset.p) + 1}`; });
+        saveWW();
+      };
+      // เปลี่ยนจำนวนคน → รูปแบบ/จำนวนหมาป่า/บอดี้การ์ด กลับไปตามที่แนะนำ
+      const resize = (fn) => { sync(); fn(); wwCfg.mode = null; wwCfg.wolves = null; wwCfg.guard = null; wwFix(); saveWW(); renderWWSetup(); };
+      $$('[data-del]').forEach((b) => b.addEventListener('click', () => resize(() => names.splice(Number(b.dataset.del), 1))));
+      const add = $('#addP');
+      if (add) add.addEventListener('click', () => resize(() => names.push(`ผู้เล่น ${names.length + 1}`)));
+      $$('[data-p]').forEach((inp) => inp.addEventListener('change', sync));
+      $('#guide').addEventListener('click', () => wwModal('📖 บทบาทตัวละคร', wwGuideHTML(wwCfg.mode)));
+      $$('[data-mode-ww]').forEach((b) => b.addEventListener('click', () => { sync(); wwCfg.mode = b.dataset.modeWw; saveWW(); renderWWSetup(); }));
+      $$('[data-w]').forEach((b) => b.addEventListener('click', () => {
+        sync();
+        wwCfg.wolves = Math.min(wwMaxWolves(n), Math.max(1, wwCfg.wolves + Number(b.dataset.w)));
+        saveWW();
+        renderWWSetup();
+      }));
+      $$('[data-role]').forEach((inp) => inp.addEventListener('change', () => { sync(); wwCfg[inp.dataset.role] = inp.checked; saveWW(); renderWWSetup(); }));
+      $$('#minSeg button').forEach((b) => b.addEventListener('click', () => { sync(); wwCfg.minutes = Number(b.dataset.m); saveWW(); renderWWSetup(); }));
+      $('#go').addEventListener('click', () => { sync(); Sound.unlock(); wwStart(); });
+    });
+  }
+
+  function wwStart() {
+    const roles = shuffle(wwDeck());
+    const g = {
+      names: wwCfg.names.slice(), roles, alive: roles.map(() => true),
+      mode: wwCfg.mode, minutes: wwCfg.minutes, night: 0, heal: true, poison: true, lastGuard: null, log: [],
+    };
+    wwReveal(g, 0);
+  }
+
+  function wwReveal(g, i) {
+    if (i >= g.names.length) { wwHandBack(g); return; }
+    const R = WW_ROLES[g.roles[i]];
+    const mates = g.roles[i] === 'wolf' ? g.names.filter((_, j) => j !== i && g.roles[j] === 'wolf') : [];
+    show(`
+      ${wwBar('🐺 แจกบทบาท', false)}
+      <section class="page center">
+        <p class="muted">คนที่ ${i + 1} / ${g.names.length}</p>
+        <h2 class="big-title">ส่งมือถือให้<br><span>${esc(g.names[i])}</span></h2>
+        <div class="role-card" id="card">
+          <div class="role-hidden">แตะเพื่อดูบทบาท<br><small>อย่าให้คนอื่นเห็นนะ 🤫</small></div>
+          <div class="role-shown ww-role">
+            <div class="role-emoji">${R.emoji}</div>
+            <small>คุณคือ</small><b>${R.name}</b>
+            <span class="ww-tag ${R.team}">${wwTeamName(R.team)}</span>
+            <p>🌙 ${R.night}</p>
+            <p>🏆 ${wwWinText(g.mode, R.team)}</p>
+            ${mates.length ? `<p class="ww-mates">เพื่อนหมาป่า: <b>${mates.map(esc).join(', ')}</b></p>` : ''}
+          </div>
+        </div>
+        <button class="btn big primary hidden" id="next">${i + 1 < g.names.length ? 'ซ่อน แล้วส่งต่อ' : 'ซ่อน แล้วคืนมือถือให้ Mod'}</button>
+      </section>`, () => {
+      bindWW(g);
+      $('#card').addEventListener('click', () => {
+        $('#card').classList.add('open');
+        $('#next').classList.remove('hidden');
+        buzz(30);
+      });
+      $('#next').addEventListener('click', () => wwReveal(g, i + 1));
+    });
+  }
+
+  function wwHandBack(g) {
+    show(`
+      ${wwBar('🐺 แวร์วูล์ฟ')}
+      <section class="page center">
+        <div class="trophy">🌕</div>
+        <h2 class="big-title">ทุกคนรู้บทตัวเองแล้ว<br><span>คืนมือถือให้ Mod</span></h2>
+        <div class="ww-count">${wwCount(g.roles)}</div>
+        <p class="muted small">Mod: ลองกด 📜 บทพูด Mod ดูภาพรวมก่อนก็ได้ · ระหว่างคืน จอจะบอกทุกอย่างที่ต้องพูดและกด</p>
+        <button class="btn big primary" id="go">🌙 เริ่มคืนแรก</button>
+      </section>`, () => {
+      bindWW(g);
+      $('#go').addEventListener('click', () => { g.night = 1; wwNight(g, 0, {}); });
+      return hush;
+    });
+  }
+
+  /** ขั้นตอนกลางคืน — บทพิเศษที่ตายแล้วก็ยังเรียก (กันคนรู้ว่าตายแล้ว) แต่ข้ามการกด */
+  function wwNight(g, k, act) {
+    const has = (r) => g.roles.includes(r);
+    const steps = ['sleep', ...(has('guard') ? ['guard'] : []), 'wolf', ...['seer', 'witch'].filter(has), 'dawn'];
+    const step = steps[k];
+    if (step === 'dawn') { wwDawn(g, act); return; }
+    const who = g.roles.indexOf(step), alive = who >= 0 && g.alive[who];
+    const head = `<p class="muted">🌙 คืนที่ ${g.night} · ขั้น ${k + 1}/${steps.length - 1}</p>`;
+    const next = (label = 'ถัดไป →', dis = false) => `<button class="btn big primary" id="next" ${dis ? 'disabled' : ''}>${label}</button>`;
+    let body = '';
+    if (step === 'sleep') {
+      body = `${sayBox(`คืนที่ ${g.night} มาถึงแล้ว… ทุกคน หลับตา ก้มหน้าลง`)}
+        <div class="ww-note">👀 รอจนทุกคนหลับตาจริง ๆ ค่อยกดถัดไป · ให้ทุกคนเคาะโต๊ะเบา ๆ จะได้กลบเสียงตอนบางคนลืมตา</div>
+        ${next('ทุกคนหลับแล้ว →')}`;
+    } else if (step === 'guard') {
+      const last = g.lastGuard;
+      body = `${sayBox('บอดี้การ์ด… ลืมตา ชี้คนที่จะคุ้มกันคืนนี้ 1 คน')}
+        ${alive
+          ? `${last != null && g.alive[last] ? `<div class="ww-note">🚫 คืนก่อนคุ้มกัน <b>${esc(g.names[last])}</b> ไปแล้ว คืนนี้เลือกคนนี้ไม่ได้</div>` : ''}
+             <p class="lead">กดชื่อคนที่บอดี้การ์ดชี้</p>${wwPick(g, (i) => i !== last, act.guard)}
+             <div id="closeLine" class="${act.guard == null ? 'hidden' : ''}">${sayBox('บอดี้การ์ด… หลับตา', 'close')}</div>
+             ${next('ถัดไป →', act.guard == null)}`
+          : `<div class="ww-note">💀 บอดี้การ์ดตายแล้ว — <b>พูดบทนี้ตามปกติ</b> รอ 3–5 วิ แล้วพูดว่า “บอดี้การ์ด หลับตา”</div>${next()}`}`;
+    } else if (step === 'wolf') {
+      body = `${sayBox(g.night === 1 ? 'มนุษย์หมาป่า… ลืมตา มองหน้าเพื่อนหมาป่าให้จำได้ แล้วชี้เลือกเหยื่อ 1 คน' : 'มนุษย์หมาป่า… ลืมตา แล้วชี้เลือกเหยื่อ 1 คน')}
+        <p class="lead">กดชื่อคนที่หมาป่าชี้</p>
+        ${wwPick(g, (i) => g.roles[i] !== 'wolf', act.victim)}
+        <div id="closeLine" class="${act.victim == null ? 'hidden' : ''}">${sayBox('มนุษย์หมาป่า… หลับตา', 'close')}</div>
+        ${next('ถัดไป →', act.victim == null)}`;
+    } else if (step === 'seer') {
+      body = `${sayBox('ผู้หยั่งรู้… ลืมตา ชี้คนที่อยากรู้ว่าเป็นหมาป่าไหม')}
+        ${alive
+          ? `<p class="lead">กดชื่อคนที่ผู้หยั่งรู้ชี้</p>${wwPick(g, (i) => i !== who, act.seen)}
+             <div id="closeLine" class="${act.seen == null ? 'hidden' : ''}">${sayBox('ผู้หยั่งรู้… หลับตา', 'close')}</div>
+             ${next('ถัดไป →', act.seen == null)}`
+          : `<div class="ww-note">💀 ผู้หยั่งรู้ตายแล้ว — <b>พูดบทนี้ตามปกติ</b> รอ 3–5 วิ แล้วพูดว่า “ผู้หยั่งรู้ หลับตา” ไม่งั้นคนอื่นจะรู้</div>${next()}`}`;
+    } else if (step === 'witch') {
+      const v = act.victim, canHeal = g.heal && alive, canPoison = g.poison && alive;
+      body = `${sayBox('แม่มด… ลืมตา คืนนี้คนที่ถูกหมาป่ากัดคือคนนี้ (ชี้ไปที่เหยื่อ) จะใช้ยาชุบชีวิตไหม? แล้วจะใช้ยาพิษกับใครไหม?')}
+        ${alive ? `
+          <div class="ww-note">🩸 คืนนี้หมาป่ากัด <b>${esc(g.names[v])}</b> — ชี้ไปที่คนนี้ให้แม่มดเห็น</div>
+          <p class="lead">💚 ยาชุบชีวิต ${g.heal ? '' : '<small class="muted">(ใช้ไปแล้ว)</small>'}</p>
+          <div class="seg"><button data-heal="1" class="${act.heal ? 'on' : ''}" ${canHeal ? '' : 'disabled'}>ช่วย ${esc(g.names[v])}</button><button data-heal="0" class="${act.heal ? '' : 'on'}">ไม่ใช้</button></div>
+          <p class="lead">☠️ ยาพิษ ${g.poison ? '' : '<small class="muted">(ใช้ไปแล้ว)</small>'}</p>
+          ${canPoison ? `${wwPick(g, (i) => i !== who, act.poison)}<button class="link" id="noPoison">${act.poison == null ? 'ไม่ใช้ยาพิษคืนนี้ ✓' : 'ยกเลิกยาพิษ'}</button>` : '<p class="muted small">ไม่มียาพิษเหลือ</p>'}
+          ${sayBox('แม่มด… หลับตา', 'close')}`
+          : `<div class="ww-note">💀 แม่มดตายแล้ว — <b>พูดบทนี้ตามปกติ</b> รอ 3–5 วิ แล้วพูดว่า “แม่มด หลับตา”</div>`}
+        ${next()}`;
+    }
+    show(`
+      <div class="ww night">
+        ${wwBar('🌙 กลางคืน')}
+        <section class="page center">${head}${body}</section>
+      </div>`, () => {
+      bindWW(g);
+      $$('[data-pick]').forEach((b) => b.addEventListener('click', () => {
+        const i = Number(b.dataset.pick);
+        Sound.tick();
+        if (step === 'guard') wwNight(g, k, { ...act, guard: i });
+        else if (step === 'wolf') wwNight(g, k, { ...act, victim: i });
+        else if (step === 'seer') { wwNight(g, k, { ...act, seen: i }); wwSeerCard(g, i); }
+        else wwNight(g, k, { ...act, poison: i });
+      }));
+      $$('[data-heal]').forEach((b) => b.addEventListener('click', () => wwNight(g, k, { ...act, heal: b.dataset.heal === '1' })));
+      const np = $('#noPoison');
+      if (np) np.addEventListener('click', () => wwNight(g, k, { ...act, poison: null }));
+      $('#next').addEventListener('click', () => wwNight(g, k + 1, act));
+      return hush;
+    });
+  }
+
+  /** ผลการส่อง: จอเต็มให้หันไปให้ผู้หยั่งรู้ดู (ไม่มีชื่อบทอื่นบนจอ) */
+  function wwSeerCard(g, i) {
+    const bad = g.roles[i] === 'wolf';
+    wwModal('🔮 หันจอให้ผู้หยั่งรู้ดู', `
+      <div class="ww-seer ${bad ? 'bad' : 'good'}">
+        <div>${bad ? '🐺' : '😇'}</div>
+        <b>${esc(g.names[i])}</b>
+        <span>${bad ? 'เป็นหมาป่า!' : 'ไม่ใช่หมาป่า'}</span>
+      </div>
+      <p class="muted small">หรือทำมือแทน: 👍 = ไม่ใช่หมาป่า · 👎 = หมาป่า</p>
+      <button class="btn big primary" data-x>ปิด</button>`);
+    buzz(40);
+  }
+
+  function wwDawn(g, act) {
+    const dead = [], guarded = act.victim != null && act.victim === act.guard;
+    if (act.victim != null && !act.heal && !guarded) dead.push(act.victim);
+    if (act.poison != null && !dead.includes(act.poison)) dead.push(act.poison);
+    if (act.heal) g.heal = false;
+    if (act.poison != null) g.poison = false;
+    g.lastGuard = act.guard ?? null; // บอดี้การ์ดตาย/ไม่มี = ไม่มีข้อห้ามคืนถัดไป
+    dead.forEach((i) => { g.alive[i] = false; });
+    const parts = [`หมาป่ากัด ${g.names[act.victim]}${guarded ? ' (บอดี้การ์ดคุ้มกันไว้ 🛡️)' : ''}${act.heal ? ' (แม่มดช่วยไว้ 💚)' : ''}`];
+    if (act.guard != null && !guarded) parts.push(`บอดี้การ์ดคุ้มกัน ${g.names[act.guard]}`);
+    if (act.seen != null) parts.push(`ผู้หยั่งรู้ส่อง ${g.names[act.seen]}`);
+    if (act.poison != null) parts.push(`แม่มดวางยาพิษ ${g.names[act.poison]}`);
+    g.log.push(`🌙 คืนที่ ${g.night}: ${parts.join(' · ')}`);
+    // คืนเดียว: ตอนเช้าจบได้แค่กรณีหมาป่าหมดแล้ว ที่เหลือต้องไปให้ถึงโหวตก่อนเสมอ
+    const win = g.mode === 'one' ? (wwJudge(g) === 'village' ? 'village' : null) : wwJudge(g);
+    show(`
+      ${wwBar('☀️ เช้าแล้ว')}
+      <section class="page center">
+        ${sayBox('ทุกคน… ลืมตาได้ เช้าแล้ว!')}
+        <div class="trophy">${dead.length ? '🪦' : '🌅'}</div>
+        ${dead.length
+          ? `<h2 class="big-title">เมื่อคืนมีคนตาย ${dead.length} คน</h2>
+             <ul class="ww-all">${dead.map((i) => `<li class="dead"><span>${WW_ROLES[g.roles[i]].emoji}</span><b>${esc(g.names[i])}</b><small>เป็น${WW_ROLES[g.roles[i]].name}</small></li>`).join('')}</ul>
+             <p class="muted small">คนตายแล้ว: ห้ามพูด ห้ามใบ้ จนจบเกม</p>`
+          : '<h2 class="big-title">เมื่อคืน<br><span>ไม่มีใครตาย!</span></h2>'}
+        <button class="btn big primary" id="next">${win ? 'ดูผลเกม 🏆' : '🗣️ เริ่มคุยกัน'}</button>
+      </section>`, () => {
+      bindWW(g);
+      Sound.end();
+      $('#next').addEventListener('click', () => (win ? wwEnd(g, win) : wwDay(g)));
+      return hush;
+    });
+  }
+
+  const wwAliveList = (g) => `<div class="ww-alive">${g.names.map((nm, i) => (g.alive[i]
+    ? `<span class="pchip">${esc(nm)}</span>`
+    : `<span class="pchip dead">${WW_ROLES[g.roles[i]].emoji} ${esc(nm)}</span>`)).join('')}</div>`;
+
+  function wwDay(g) {
+    let stop = () => {};
+    show(`
+      ${wwBar(`☀️ วันที่ ${g.night}`)}
+      <section class="page center">
+        ${sayBox('ทุกคนคุยกัน ใครน่าสงสัยที่สุด? เล่าว่าเมื่อคืนคิดว่าเกิดอะไรขึ้น')}
+        <div class="big-timer" id="timer">${mmss(g.minutes * 60)}</div>
+        ${wwAliveList(g)}
+        <p class="muted small">ยังเหลือ ${g.alive.filter(Boolean).length} คน${g.mode === 'one' ? ' · 🌓 คืนเดียว: โหวตครั้งนี้ครั้งเดียว จับหมาป่าให้ได้!' : ''}</p>
+        <button class="btn big primary" id="vote">🗳️ ไปโหวต</button>
+      </section>`, () => {
+      bindWW(g);
+      Wake.on();
+      stop = countdownTimer(g.minutes * 60, (left) => {
+        $('#timer').textContent = mmss(left);
+        $('#timer').classList.toggle('hurry', left <= 10);
+        if (left <= 5 && left > 0) Sound.warn();
+      }, () => { Sound.end(); buzz(400); $('#timer').textContent = 'หมดเวลา!'; });
+      $('#vote').addEventListener('click', () => wwVote(g, null));
+      return () => { stop(); Wake.off(); hush(); };
+    });
+  }
+
+  function wwVote(g, sel) {
+    show(`
+      ${wwBar('🗳️ โหวต')}
+      <section class="page center">
+        ${sayBox('นับ 1… 2… 3… แล้วทุกคนชี้คนที่อยากกำจัดพร้อมกัน!')}
+        <div class="ww-note">คนที่ถูกชี้ <b>มากที่สุด</b> ถูกกำจัด · ถ้าเสมอ ให้ชี้ใหม่เฉพาะคนที่เสมอ · ยังเสมออีก = ไม่มีใครถูกกำจัด</div>
+        <p class="lead">กดชื่อคนที่ถูกโหวตออก</p>
+        ${wwPick(g, () => true, sel)}
+        <div class="btn-row">
+          <button class="btn big primary" id="ok" ${sel == null ? 'disabled' : ''}>${sel == null ? 'เลือกคนก่อน' : `กำจัด ${esc(g.names[sel])}`}</button>
+          <button class="btn" id="none">ไม่มีใครถูกกำจัด</button>
+        </div>
+      </section>`, () => {
+      bindWW(g);
+      $$('[data-pick]').forEach((b) => b.addEventListener('click', () => { Sound.tick(); wwVote(g, Number(b.dataset.pick)); }));
+      $('#ok').addEventListener('click', () => wwOut(g, sel));
+      $('#none').addEventListener('click', () => { if (confirm('ยืนยันว่ารอบนี้ไม่มีใครถูกกำจัด?')) wwOut(g, null); });
+      return hush;
+    });
+  }
+
+  function wwOut(g, i) {
+    if (i != null) g.alive[i] = false;
+    g.log.push(`☀️ วันที่ ${g.night}: ${i == null ? 'ไม่มีใครถูกโหวตออก' : `โหวตออก ${g.names[i]} (${WW_ROLES[g.roles[i]].emoji} ${WW_ROLES[g.roles[i]].name})`}`);
+    // คืนเดียว: จบตรงนี้เสมอ · โหวตโดนหมาป่า = ชาวบ้านชนะ
+    const win = g.mode === 'one'
+      ? (wwJudge(g) === 'village' || (i != null && g.roles[i] === 'wolf') ? 'village' : 'wolf')
+      : wwJudge(g);
+    const R = i == null ? null : WW_ROLES[g.roles[i]];
+    show(`
+      ${wwBar('🗳️ ผลโหวต')}
+      <section class="page center">
+        ${i == null
+          ? '<div class="trophy">🤷</div><h2 class="big-title">วันนี้<br><span>ไม่มีใครถูกกำจัด</span></h2>'
+          : `<div class="trophy">${R.emoji}</div>
+             <h2 class="big-title">${esc(g.names[i])} ถูกกำจัด<br><span>${R.team === 'wolf' ? 'เป็นหมาป่าจริง! 🎯' : `เป็น${R.name}… 😱`}</span></h2>`}
+        <button class="btn big primary" id="next">${win ? 'ดูผลเกม 🏆' : `🌙 เข้าสู่คืนที่ ${g.night + 1}`}</button>
+      </section>`, () => {
+      bindWW(g);
+      if (R && R.team === 'wolf') Sound.correct(); else Sound.pass();
+      $('#next').addEventListener('click', () => {
+        if (win) { wwEnd(g, win); return; }
+        g.night += 1;
+        wwNight(g, 0, {});
+      });
+      return hush;
+    });
+  }
+
+  function wwEnd(g, team) {
+    const wolf = team === 'wolf';
+    show(`
+      ${topbar('🏆 จบเกม')}
+      <section class="page center">
+        <div class="result-hero" style="--c:${wolf ? '#A61E4D' : '#2BB673'}">
+          <div class="trophy">${wolf ? '🐺' : '🏡'}</div>
+          <div>${wolf ? 'หมาป่ายึดหมู่บ้านได้!' : 'ชาวบ้านไล่หมาป่าสำเร็จ!'}</div>
+          <div class="result-score">${wolf ? 'หมาป่าชนะ' : 'ชาวบ้านชนะ'}</div>
+        </div>
+        <p class="lead">เฉลยบทบาท</p>
+        <ul class="ww-all">${g.names.map((nm, i) => {
+          const R = WW_ROLES[g.roles[i]];
+          return `<li class="${g.alive[i] ? '' : 'dead'}${R.team === team ? ' win' : ''}"><span>${R.emoji}</span><b>${esc(nm)}</b><small>${R.name}${g.alive[i] ? '' : ' · ตาย'}</small></li>`;
+        }).join('')}</ul>
+        <details class="board-list"><summary>📜 เกิดอะไรขึ้นบ้าง</summary><ol>${g.log.map((l) => `<li>${esc(l)}</li>`).join('')}</ol></details>
+        <div class="btn-row">
+          <button class="btn big primary" id="again">เล่นอีกตา (สุ่มบทใหม่)</button>
+          <button class="btn" id="setup">ตั้งค่าใหม่</button>
+        </div>
+      </section>`, () => {
+      bindHome();
+      Sound.end();
+      buzz([60, 40, 160]);
+      $('#again').addEventListener('click', wwStart);
+      $('#setup').addEventListener('click', renderWWSetup);
     });
   }
 
