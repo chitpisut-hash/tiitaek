@@ -317,11 +317,11 @@
           </button>
           <button class="mode" style="--c:#14A3A3" data-mode="spy">
             <span class="mode-emoji">🕵️</span>
-            <span><b>หาสปาย</b><small>ทุกคนรู้คำลับ ยกเว้นสปาย ถามกันไปมาแล้วจับให้ได้</small></span>
+            <span><b>SPY</b><small>ทุกคนรู้คำลับ ยกเว้นสปาย ถามกันไปมาแล้วจับให้ได้</small></span>
           </button>
           <button class="mode" style="--c:#2E3A87" data-mode="werewolf">
             <span class="mode-emoji">🐺</span>
-            <span><b>แวร์วูล์ฟ</b><small>กลางคืนหมาป่าแอบกัด กลางวันคุยกันแล้วโหวตจับหมาป่า · มีบทพูดให้ผู้ดำเนินเกม มือใหม่เล่นได้</small></span>
+            <span><b>Werewolf</b><small>กลางคืนหมาป่าแอบกัด กลางวันคุยกันแล้วโหวตจับหมาป่า · มีบทพูดให้ผู้ดำเนินเกม มือใหม่เล่นได้</small></span>
           </button>
           <a class="mode" style="--c:#3B3F9E" href="https://chitpisut-hash.github.io/lucky-draw/#/" target="_blank" rel="noopener">
             <span class="mode-emoji">🎰</span>
@@ -824,7 +824,7 @@
   }
 
   /* =====================================================================
-   * หาสปาย — ส่งมือถือวนดูบทบาท แล้วคุยกันหาตัวสปาย
+   * SPY — ส่งมือถือวนดูบทบาท แล้วคุยกันหาตัวสปาย
    * ===================================================================== */
   let spyCfg = { players: 5, spies: 1, deck: 'spy-places', minutes: 5 };
   const spyDecks = () => [
@@ -847,7 +847,7 @@
         <button class="icon-btn" data-step="${id}" data-d="1" aria-label="เพิ่ม">＋</button>
       </div>`;
     show(`
-      ${topbar('🕵️ หาสปาย')}
+      ${topbar('🕵️ SPY')}
       <section class="page">
         <ol class="howto">
           <li>ส่งมือถือวนกัน แต่ละคนแอบดูบทบาทของตัวเอง</li>
@@ -918,7 +918,7 @@
     let stopTimer = () => {};
     const first = Math.floor(Math.random() * g.n) + 1;
     show(`
-      ${topbar('🕵️ หาสปาย')}
+      ${topbar('🕵️ SPY')}
       <section class="page center">
         <p class="muted">หมวด ${g.deck.emoji} ${esc(g.deck.name)} · สปาย ${g.spies.length} คน</p>
         <div class="big-timer" id="timer">${mmss(g.minutes * 60)}</div>
@@ -1821,7 +1821,7 @@
   }
 
   /* =====================================================================
-   * แวร์วูล์ฟ — มีผู้ดำเนินเกม (Mod) 1 คนถือมือถือ ไม่นับเป็นผู้เล่น
+   * Werewolf — มีผู้ดำเนินเกม (Mod) 1 คนถือมือถือ ไม่นับเป็นผู้เล่น
    * แจกบทแบบส่งมือถือวน → คืน (หมาป่า → ผู้หยั่งรู้ → แม่มด) → เช้าประกาศคนตาย → คุย → โหวต → วนจนมีฝ่ายชนะ
    * คืนเดียว = จบหลังโหวตครั้งแรก (โหวตโดนหมาป่า = ชาวบ้านชนะ) · หลายคืน = เล่นจนหมาป่าหมด หรือหมาป่า ≥ ฝั่งชาวบ้าน
    * ===================================================================== */
@@ -2016,7 +2016,7 @@
         <b>${t}${rec === m ? ' <span class="ww-rec">แนะนำ</span>' : ''}</b><small>${d}</small>
       </button>`;
     show(`
-      ${topbar('🐺 แวร์วูล์ฟ')}
+      ${topbar('🐺 Werewolf')}
       <section class="page">
         <ol class="howto">
           <li>เลือก <b>ผู้ดำเนินเกม (Mod)</b> 1 คน ถือมือถือ ไม่นับเป็นผู้เล่น</li>
@@ -2123,7 +2123,7 @@
 
   function wwHandBack(g) {
     show(`
-      ${wwBar('🐺 แวร์วูล์ฟ')}
+      ${wwBar('🐺 Werewolf')}
       <section class="page center">
         <div class="trophy">🌕</div>
         <h2 class="big-title">ทุกคนรู้บทตัวเองแล้ว<br><span>คืนมือถือให้ Mod</span></h2>
@@ -2375,7 +2375,7 @@
     show(`
       ${topbar('✏️ หมวดของฉัน')}
       <section class="page">
-        <p class="muted small">สร้างหมวดเฉพาะแก๊งได้ 2 แบบ · <b>หมวดคำ</b> ใช้กับใบ้คำ/หาสปาย · <b>หมวดเพลง</b> ใช้กับทายชื่อเพลง/E-Melody และใส่ท่อนเนื้อร้องให้ขึ้นจอตอนเล่น E-Melody ได้ · เก็บไว้ในเครื่องนี้เท่านั้น</p>
+        <p class="muted small">สร้างหมวดเฉพาะแก๊งได้ 2 แบบ · <b>หมวดคำ</b> ใช้กับใบ้คำ/SPY · <b>หมวดเพลง</b> ใช้กับทายชื่อเพลง/E-Melody และใส่ท่อนเนื้อร้องให้ขึ้นจอตอนเล่น E-Melody ได้ · เก็บไว้ในเครื่องนี้เท่านั้น</p>
         <form id="deckForm" class="deck-form">
           <div class="seg" id="kindSeg">
             <button type="button" data-k="word" class="${kind === 'word' ? 'on' : ''}" ${editing ? 'disabled' : ''}>✏️ หมวดคำ</button>

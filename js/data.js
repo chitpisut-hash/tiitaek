@@ -3,7 +3,7 @@
  * songs   : หมวดเกมทายเพลง  { t: ชื่อเพลง, a: ศิลปิน (ไม่ใส่ก็ได้) } · em: true = ใช้ในโหมด E-Melody ด้วย
  *           ชื่อเพลง–ศิลปินในหมวดไทยตรวจกับ th.wikipedia (POTATO/Bodyslam/Genie/LOVEiS/Jeff/BOWKYLION/โจอี้), sanook.com, ktc.co.th เมื่อ ธ.ค. 2569
  * taboo   : การ์ดเกมคำต้องห้าม { w: คำ, no: [คำที่ห้ามพูด] }
- * spyPlaces : คำลับของเกมหาสปาย (หมวดสถานที่)
+ * spyPlaces : คำลับของเกม SPY (หมวดสถานที่)
  */
 window.GAME_DATA = {
   headsup: [
