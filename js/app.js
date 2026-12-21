@@ -1903,11 +1903,21 @@
 
   /* ---------- อ่านออกเสียงบทของ Mod (ถ้าเครื่องมีเสียงภาษาไทย) ---------- */
   const canSpeak = 'speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined';
+  // เลือกเสียงไทยไว้ก่อน เอาเสียงในเครื่องก่อนเสียงจากเน็ต (บาง Android โหลดรายชื่อเสียงช้า ต้องรอ voiceschanged)
+  let thVoice = null;
+  const pickThVoice = () => {
+    const th = speechSynthesis.getVoices().filter((v) => /^th/i.test(v.lang));
+    thVoice = th.find((v) => v.localService) || th[0] || null;
+  };
+  // ใช้ property ไม่ใช้ addEventListener — Safari เก่าไม่ใช่ EventTarget จะ throw ตอนบูตแอป
+  if (canSpeak) { pickThVoice(); speechSynthesis.onvoiceschanged = pickThVoice; }
   const speak = (text) => {
     if (!canSpeak) return;
-    speechSynthesis.cancel();
+    // cancel() แล้ว speak() ทันทีทำให้บาง Android ทิ้งประโยคใหม่หรือพูดช้า → cancel เฉพาะตอนมีเสียงค้าง
+    if (speechSynthesis.speaking || speechSynthesis.pending) speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text.replace(/<[^>]+>/g, '').replace(/…/g, ' '));
     u.lang = 'th-TH';
+    if (thVoice) u.voice = thVoice;
     u.rate = 0.9;
     speechSynthesis.speak(u);
   };
@@ -2192,19 +2202,22 @@
         <section class="page center">${head}${body}</section>
       </div>`, () => {
       bindWW(g);
+      // กดเลือกในขั้นเดิม = วาดจอใหม่ แต่ห้ามตัดเสียงที่ Mod เพิ่งกดให้อ่าน
+      let stay = false;
+      const again = (a) => { stay = true; wwNight(g, k, a); };
       $$('[data-pick]').forEach((b) => b.addEventListener('click', () => {
         const i = Number(b.dataset.pick);
         Sound.tick();
-        if (step === 'guard') wwNight(g, k, { ...act, guard: i });
-        else if (step === 'wolf') wwNight(g, k, { ...act, victim: i });
-        else if (step === 'seer') { wwNight(g, k, { ...act, seen: i }); wwSeerCard(g, i); }
-        else wwNight(g, k, { ...act, poison: i });
+        if (step === 'guard') again({ ...act, guard: i });
+        else if (step === 'wolf') again({ ...act, victim: i });
+        else if (step === 'seer') { again({ ...act, seen: i }); wwSeerCard(g, i); }
+        else again({ ...act, poison: i });
       }));
-      $$('[data-heal]').forEach((b) => b.addEventListener('click', () => wwNight(g, k, { ...act, heal: b.dataset.heal === '1' })));
+      $$('[data-heal]').forEach((b) => b.addEventListener('click', () => again({ ...act, heal: b.dataset.heal === '1' })));
       const np = $('#noPoison');
-      if (np) np.addEventListener('click', () => wwNight(g, k, { ...act, poison: null }));
+      if (np) np.addEventListener('click', () => again({ ...act, poison: null }));
       $('#next').addEventListener('click', () => wwNight(g, k + 1, act));
-      return hush;
+      return () => { if (!stay) hush(); };
     });
   }
 
@@ -2297,10 +2310,11 @@
         </div>
       </section>`, () => {
       bindWW(g);
-      $$('[data-pick]').forEach((b) => b.addEventListener('click', () => { Sound.tick(); wwVote(g, Number(b.dataset.pick)); }));
+      let stay = false; // เลือกชื่อ = วาดจอเดิมใหม่ ไม่ตัดเสียงนับ 1… 2… 3…
+      $$('[data-pick]').forEach((b) => b.addEventListener('click', () => { Sound.tick(); stay = true; wwVote(g, Number(b.dataset.pick)); }));
       $('#ok').addEventListener('click', () => wwOut(g, sel));
       $('#none').addEventListener('click', () => { if (confirm('ยืนยันว่ารอบนี้ไม่มีใครถูกกำจัด?')) wwOut(g, null); });
-      return hush;
+      return () => { if (!stay) hush(); };
     });
   }
 

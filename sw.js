@@ -1,7 +1,7 @@
 /* Service worker: เปิดเล่นได้แม้ไม่มีเน็ต
  * ไฟล์ของแอป = stale-while-revalidate (เปิดไวจาก cache แล้วอัปเดตเบื้องหลัง)
  * ฟอนต์ Google = cache-first (ออฟไลน์จะ fallback เป็นฟอนต์เครื่อง) */
-const CACHE = 'tiitaek-v14';
+const CACHE = 'tiitaek-v15';
 const ASSETS = ['./', './index.html', './css/style.css', './js/data.js', './js/app.js',
   './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png'];
 
