@@ -495,6 +495,11 @@ a.mode:active { transform: translateY(2px); }
 .toggle input:checked + i { background: var(--ok); }
 .toggle input:checked + i::after { transform: translateX(22px); }
 .toggle input:focus-visible + i { outline: 3px solid var(--tea); outline-offset: 2px; }
+.share-box { display: flex; flex-direction: column; gap: 12px; padding: 14px; border-radius: 16px; background: #fff; }
+.share-url {
+  padding: 10px 12px; border-radius: 12px; background: var(--milk); font-weight: 600;
+  overflow-wrap: anywhere; -webkit-user-select: all; user-select: all;
+}
 
 /* ---------- landscape play tweaks ---------- */
 @media (orientation: landscape) and (max-height: 500px) {

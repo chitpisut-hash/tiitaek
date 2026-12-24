@@ -2455,8 +2455,26 @@
   /* =====================================================================
    * ตั้งค่า
    * ===================================================================== */
+  /* ลิงก์แชร์: เปิดจากเว็บที่ deploy แล้วใช้ที่อยู่ปัจจุบัน (รองรับ repo ชื่ออื่น) ·
+   * เปิดจาก localhost/ไฟล์ในเครื่อง → ลิงก์นั้นเพื่อนเปิดไม่ได้ เลยใช้ลิงก์ GitHub Pages แทน */
+  const SHARE_URL_DEFAULT = 'https://chitpisut-hash.github.io/tiitaek/';
+  const shareUrl = () => {
+    const { protocol, hostname, origin, pathname } = location;
+    const local = protocol !== 'https:' || hostname === 'localhost' || /^[\d.]+$/.test(hostname);
+    return local ? SHARE_URL_DEFAULT : origin + pathname.replace(/index\.html$/, '');
+  };
+  const copyText = async (text, el) => {
+    try { await navigator.clipboard.writeText(text); return true; } catch { /* ไม่ใช่ HTTPS / ไม่ได้รับสิทธิ์ */ }
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    getSelection().removeAllRanges();
+    getSelection().addRange(range);
+    try { return document.execCommand('copy'); } catch { return false; }
+  };
+
   function renderSettings() {
     enterApp();
+    const url = shareUrl();
     const toggle = (key, label, desc) => `
       <label class="toggle">
         <span><b>${label}</b><small>${desc}</small></span>
@@ -2473,9 +2491,22 @@
         ${toggle('tilt', 'เอียงหัวเพื่อตอบ', 'ก้ม = ถูก · เงย = ผ่าน (โหมดใบ้คำ/ทายเพลง)')}
         ${toggle('sound', 'เสียง', 'เสียงนับถอยหลัง ถูก ผ่าน หมดเวลา')}
         ${toggle('vibrate', 'สั่น', 'สั่นตอนตอบและหมดเวลา (Android)')}
+        <p class="lead">แชร์ให้เพื่อน</p>
+        <div class="share-box">
+          <span class="share-url" id="shareUrl">${esc(url)}</span>
+          <button class="btn primary" id="copyUrl">📋 คัดลอกลิงก์</button>
+        </div>
         <p class="muted small">ทิป: กด "แชร์ → เพิ่มลงหน้าจอโฮม" (iPhone) หรือ "ติดตั้งแอป" (Android) จะได้เปิดเต็มจอเหมือนแอปจริง และเล่นได้แม้ไม่มีเน็ต</p>
       </section>`, () => {
       bindHome();
+      const copyBtn = $('#copyUrl');
+      let copyTimer = 0;
+      copyBtn.addEventListener('click', async () => {
+        const ok = await copyText(url, $('#shareUrl'));
+        copyBtn.textContent = ok ? '✅ คัดลอกแล้ว' : '⚠️ คัดลอกไม่ได้ — กดค้างที่ลิงก์แทน';
+        clearTimeout(copyTimer);
+        copyTimer = setTimeout(() => { copyBtn.textContent = '📋 คัดลอกลิงก์'; }, 2500);
+      });
       $$('#timeSeg button').forEach((b) => b.addEventListener('click', () => {
         settings.time = Number(b.dataset.s);
         saveSettings();
